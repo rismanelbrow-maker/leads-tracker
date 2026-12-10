@@ -4259,8 +4259,6 @@ function AmanahMobilCalculator({ prefill }) {
     { key: "munahBersih", label: "Mu'nah Pemeliharaan Bersih / Bulan (Setelah Diskon)", get: (r) => r.munahBersih },
     { key: "cicilanPokok", label: "Cicilan Pokok Pinjaman / Bulan (Rp)", get: (r) => r.cicilanPokok },
     { key: "totalAngsuran", label: "TOTAL ANGSURAN / BULAN (ROUNDUP 1000)", get: (r) => r.totalAngsuran, highlight: true },
-    { key: "totalMunahTenor", label: "Total Mu'nah Bersih Selama Tenor", get: (r) => r.totalMunahTenor },
-    { key: "totalPengembalian", label: "TOTAL PENGEMBALIAN PINJAMAN (POKOK + MU'NAH)", get: (r) => r.totalPengembalian, total: true },
   ];
 
   const slipRows = [
@@ -4274,7 +4272,6 @@ function AmanahMobilCalculator({ prefill }) {
     { label: "Cicilan Pokok / Bulan", get: (r) => r.cicilanPokok },
     { label: "Mu'nah Pemeliharaan Bersih / Bulan", get: (r) => r.munahBersih },
     { label: "TOTAL ANGSURAN PER BULAN", get: (r) => r.totalAngsuran, strong: true },
-    { label: "TOTAL PENGEMBALIAN PINJAMAN", get: (r) => r.totalPengembalian },
   ];
 
   const tanggalCetak = () => new Date().toLocaleDateString("id-ID", { day: "2-digit", month: "long", year: "numeric" });
@@ -4674,7 +4671,7 @@ function AmanahMobilCalculator({ prefill }) {
       biayaAwalRows
     );
     drawTable(
-      "3. MATRIKS RINCIAN ANGSURAN BULANAN (POKOK, MU'NAH PEMELIHARAAN & TOTAL PENGEMBALIAN)",
+      "3. MATRIKS RINCIAN ANGSURAN BULANAN (POKOK & MU'NAH PEMELIHARAAN)",
       "Komponen Angsuran / Tenor",
       angsuranRows
     );
@@ -4922,11 +4919,6 @@ function AmanahMobilCalculator({ prefill }) {
               ))}
             </tbody>
           </table>
-        </div>
-        <div style={{ fontFamily: "'Helvetica Neue', Arial, sans-serif", fontSize: 12, color: "#3F5A54", marginTop: 14, paddingTop: 12, borderTop: "1px dashed #DCD4C0", lineHeight: 1.55 }}>
-          {mode === "internal"
-            ? "Catatan (SE No. 7/2026): Khusus Karyawan Tetap (PKWTT) PT Pegadaian. DP min. 5%, plafon Rp 3 Jt s.d. Rp 1 M (LTV maks. 95%), Mu'nah Akad flat Rp 100.000, Ta'widh Rp 0, angsuran roundup Rp 1.000."
-            : "Catatan (SE No. 6/2026): Akad Rahn Tasjily (BPKB disimpan di Pegadaian). DP min. 20%, tarif Mu'nah 0,90%/bulan dari nilai taksiran dengan diskon otomatis Tabel II.7, Mu'nah Akad flat Rp 200.000, angsuran roundup Rp 1.000."}
         </div>
         <div style={{ display: "flex", gap: 10, marginTop: 16, flexWrap: "wrap" }}>
           <button

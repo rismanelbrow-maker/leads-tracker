@@ -3860,8 +3860,8 @@ function AmanahCalculator({ prefill }) {
     <div className="simulator-panel" style={{ fontFamily: "Georgia, 'Iowan Old Style', serif", color: "#16302C" }}>
       <div className="simulator-header" style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 16, borderBottom: "2px solid #123530", paddingBottom: 14, marginBottom: 22, flexWrap: "wrap" }}>
         <div>
-          <div style={{ fontSize: 27, fontWeight: 700, color: "#123530", letterSpacing: 0.2 }}>Simulasi Amanah</div>
-          <div style={{ fontFamily: "'Helvetica Neue', Arial, sans-serif", fontSize: 13, color: "#3F5A54", marginTop: 2 }}>Kalkulator simulasi pembiayaan motor</div>
+          <div style={{ fontSize: 27, fontWeight: 700, color: "#123530", letterSpacing: 0.2 }}>Simulasi Amanah Motor</div>
+          <div style={{ fontFamily: "'Helvetica Neue', Arial, sans-serif", fontSize: 13, color: "#3F5A54", marginTop: 2 }}>Kalkulator simulasi pembiayaan motor (Eksternal &amp; Internal)</div>
         </div>
         <div style={{ display: "inline-flex", background: "#fff", border: "1px solid #DCD4C0", borderRadius: 999, padding: 3, fontFamily: "'Helvetica Neue', Arial, sans-serif" }}>
           <button onClick={() => setMode("eksternal")} style={{ border: "none", background: mode === "eksternal" ? "#1F4D43" : "transparent", color: mode === "eksternal" ? "#fff" : "#3F5A54", padding: "8px 16px", borderRadius: 999, fontSize: 13.5, fontWeight: 600, cursor: "pointer" }}>Nasabah Eksternal</button>
@@ -3967,6 +3967,990 @@ function AmanahCalculator({ prefill }) {
 
 function escapeHtml(s) {
   return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+// --- Konfigurasi & Tabel Amanah Mobil (SE No. 6/2026 Eksternal & SE No. 7/2026 Internal) ---
+const AMANAH_MOBIL_TENORS = [12, 18, 24, 36, 48, 60];
+const AMANAH_MOBIL_CONFIG = {
+  eksternal: {
+    label: "Nasabah Eksternal",
+    titleShort: "Amanah Mobil (Eksternal)",
+    seRef: "SE No. 6 Tahun 2026",
+    subtitle: "Petunjuk Pelaksanaan SE No. 6 Tahun 2026 (Tenor 12 s.d. 60 Bulan)",
+    dpMinRate: 0.2,
+    maxLtvRate: 0.8,
+    minUp: 0,
+    maxUp: Infinity,
+    biayaAdmin: 200000,
+    tarifMunah: 0.009,
+    tarifMunahLabel: "0,90% x Nilai Taksiran / Bulan (SE No. 6/2026)",
+    ijkRates: { 12: 0.00766, 18: 0.00926, 24: 0.01301, 36: 0.0183, 48: 0.02295, 60: 0.02534 },
+    ijkLabel: "Biaya IJK Asuransi Kredit (Akumulasi)",
+  },
+  internal: {
+    label: "Nasabah Internal",
+    titleShort: "Amanah Mobil (Internal)",
+    seRef: "SE No. 7 Tahun 2026",
+    subtitle: "Petunjuk Pelaksanaan SE No. 7 Tahun 2026 (Karyawan PKWTT PT Pegadaian)",
+    dpMinRate: 0.05,
+    maxLtvRate: 0.95,
+    minUp: 3000000,
+    maxUp: 1000000000,
+    biayaAdmin: 100000,
+    tarifMunah: 0.00375,
+    tarifMunahLabel: "0,375% x Nilai Taksiran / Bulan (SE No. 7/2026)",
+    ijkRates: { 12: 0.00225, 18: 0.00379, 24: 0.00456, 36: 0.0064, 48: 0.00823, 60: 0.0099 },
+    ijkLabel: "Biaya IJK Asuransi Kredit (Akumulasi PKS Askrida)",
+  },
+};
+
+const AMANAH_MOBIL_NOTARIS_TABLE = [
+  { min: 1, jenis: "Warmeking", biaya: 65000 },
+  { min: 50000001, jenis: "Fidusia", biaya: 450000 },
+  { min: 75000001, jenis: "Fidusia", biaya: 525000 },
+  { min: 100000001, jenis: "Fidusia", biaya: 800000 },
+  { min: 150000001, jenis: "Fidusia", biaya: 1025000 },
+  { min: 200000001, jenis: "Fidusia", biaya: 1225000 },
+];
+
+function lookupAmanahMobilNotaris(up) {
+  if (!up || up <= 0) return { jenis: "-", biaya: 0 };
+  let res = AMANAH_MOBIL_NOTARIS_TABLE[0];
+  for (const row of AMANAH_MOBIL_NOTARIS_TABLE) {
+    if (row.min <= up) res = row; else break;
+  }
+  return res;
+}
+
+function lookupAmanahMobilTloCategory(otr) {
+  if (!otr || otr <= 0) return { kategori: "-", range: "-", rate: 0 };
+  if (otr <= 125000000) return { kategori: "Kategori 1", range: "Rp 0 – Rp 125 Jt", rate: 0.0065 };
+  if (otr <= 200000000) return { kategori: "Kategori 2", range: "> Rp 125 Jt – Rp 200 Jt", rate: 0.0044 };
+  if (otr <= 400000000) return { kategori: "Kategori 3", range: "> Rp 200 Jt – Rp 400 Jt", rate: 0.0038 };
+  return { kategori: "Kategori 4", range: "> Rp 400 Jt", rate: 0.0025 };
+}
+
+// Tabel 4: Diskon Mu'nah Pemeliharaan (SE No. 6 Tahun 2026 - Amanah Reguler / Eksternal)
+const AMANAH_MOBIL_DISKON_EKSTERNAL = [
+  [0, 0.9945], [0.01, 0.9834], [0.02, 0.9723], [0.03, 0.9612], [0.04, 0.9501],
+  [0.05, 0.9389], [0.06, 0.9278], [0.07, 0.9167], [0.08, 0.9056], [0.09, 0.8945],
+  [0.1, 0.8834], [0.11, 0.8723], [0.12, 0.8612], [0.13, 0.8501], [0.14, 0.8389],
+  [0.15, 0.8278], [0.16, 0.8167], [0.17, 0.8056], [0.18, 0.7945], [0.19, 0.7834],
+  [0.2, 0.7723], [0.21, 0.7612], [0.22, 0.7501], [0.23, 0.7389], [0.24, 0.7278],
+  [0.25, 0.7167], [0.26, 0.7056], [0.27, 0.6945], [0.28, 0.6834], [0.29, 0.6723],
+  [0.3, 0.6612], [0.31, 0.6501], [0.32, 0.6389], [0.33, 0.6278], [0.34, 0.6167],
+  [0.35, 0.6056], [0.36, 0.5945], [0.37, 0.5834], [0.38, 0.5723], [0.39, 0.5612],
+  [0.4, 0.5501], [0.41, 0.5389], [0.42, 0.5278], [0.43, 0.5167], [0.44, 0.5056],
+  [0.45, 0.4945], [0.46, 0.4834], [0.47, 0.4723], [0.48, 0.4612], [0.49, 0.4501],
+  [0.5, 0.4389], [0.51, 0.4278], [0.52, 0.4167], [0.53, 0.4056], [0.54, 0.3945],
+  [0.55, 0.3834], [0.56, 0.3723], [0.57, 0.3612], [0.58, 0.3501], [0.59, 0.3389],
+  [0.6, 0.3278], [0.61, 0.3167], [0.62, 0.3056], [0.63, 0.2945], [0.64, 0.2834],
+  [0.65, 0.2723], [0.66, 0.2612], [0.67, 0.2501], [0.68, 0.2389], [0.69, 0.2278],
+  [0.7, 0.2167], [0.71, 0.2056], [0.72, 0.1945], [0.73, 0.1834], [0.74, 0.1723],
+  [0.75, 0.1612], [0.76, 0.1501], [0.77, 0.1389], [0.78, 0.1278], [0.79, 0.1167],
+  [0.8, 0.1056], [0.81, 0.0945], [0.82, 0.0834], [0.83, 0.0723], [0.84, 0.0612],
+  [0.85, 0.0501], [0.86, 0.0389], [0.87, 0.0278], [0.88, 0.0167], [0.89, 0.0056],
+  [0.9, 0],
+];
+
+// Tabel 6: Diskon Mu'nah Pemeliharaan (SE No. 7 Tahun 2026 - Amanah Internal)
+const AMANAH_MOBIL_DISKON_INTERNAL = [
+  [0, 1], [0.005, 0.995], [0.01, 0.9895], [0.015, 0.984], [0.02, 0.979],
+  [0.025, 0.974], [0.03, 0.968], [0.035, 0.963], [0.04, 0.958], [0.045, 0.953],
+  [0.05, 0.9475], [0.055, 0.9425], [0.06, 0.937], [0.065, 0.932], [0.07, 0.926],
+  [0.075, 0.9215], [0.08, 0.916], [0.085, 0.911], [0.09, 0.905], [0.095, 0.9],
+  [0.1, 0.895], [0.105, 0.89], [0.11, 0.8845], [0.115, 0.879], [0.12, 0.874],
+  [0.125, 0.8686], [0.13, 0.8635], [0.135, 0.858], [0.14, 0.853], [0.145, 0.8475],
+  [0.15, 0.8425], [0.155, 0.837], [0.16, 0.832], [0.165, 0.8265], [0.17, 0.822],
+  [0.175, 0.816], [0.18, 0.811], [0.185, 0.8055], [0.19, 0.801], [0.195, 0.795],
+  [0.2, 0.79], [0.205, 0.785], [0.21, 0.78], [0.215, 0.774], [0.22, 0.769],
+  [0.225, 0.764], [0.23, 0.758], [0.235, 0.753], [0.24, 0.747], [0.245, 0.743],
+  [0.25, 0.737], [0.255, 0.732], [0.26, 0.727], [0.265, 0.722], [0.27, 0.716],
+  [0.275, 0.711], [0.28, 0.706], [0.285, 0.701], [0.29, 0.695], [0.295, 0.69],
+  [0.3, 0.685], [0.305, 0.68], [0.31, 0.674], [0.315, 0.669], [0.32, 0.664],
+  [0.325, 0.658], [0.33, 0.653], [0.335, 0.648], [0.34, 0.643], [0.345, 0.637],
+  [0.35, 0.632], [0.355, 0.627], [0.36, 0.621], [0.365, 0.616], [0.37, 0.611],
+  [0.375, 0.606], [0.38, 0.6], [0.385, 0.595], [0.39, 0.59], [0.395, 0.585],
+  [0.4, 0.58], [0.405, 0.574], [0.41, 0.57], [0.415, 0.564], [0.42, 0.558],
+  [0.425, 0.553], [0.43, 0.548], [0.435, 0.542], [0.44, 0.538], [0.445, 0.533],
+  [0.45, 0.527], [0.455, 0.522], [0.46, 0.516], [0.465, 0.512], [0.47, 0.506],
+  [0.475, 0.501], [0.48, 0.495], [0.485, 0.49], [0.49, 0.485], [0.495, 0.48],
+  [0.5, 0.475], [0.505, 0.47], [0.51, 0.464], [0.515, 0.459], [0.52, 0.454],
+  [0.525, 0.448], [0.53, 0.443], [0.535, 0.438], [0.54, 0.433], [0.545, 0.427],
+  [0.55, 0.422], [0.555, 0.416], [0.56, 0.412], [0.565, 0.406], [0.57, 0.401],
+  [0.575, 0.396], [0.58, 0.39], [0.585, 0.385], [0.59, 0.38], [0.595, 0.375],
+  [0.6, 0.369], [0.605, 0.364], [0.61, 0.359], [0.615, 0.354], [0.62, 0.348],
+  [0.625, 0.343], [0.63, 0.338], [0.635, 0.332], [0.64, 0.328], [0.645, 0.322],
+  [0.65, 0.317], [0.655, 0.312], [0.66, 0.306], [0.665, 0.301], [0.67, 0.296],
+  [0.675, 0.29], [0.68, 0.286], [0.685, 0.28], [0.69, 0.275], [0.695, 0.27],
+  [0.7, 0.264], [0.705, 0.26], [0.71, 0.254], [0.715, 0.248], [0.72, 0.243],
+  [0.725, 0.238], [0.73, 0.232], [0.735, 0.228], [0.74, 0.222], [0.745, 0.218],
+  [0.75, 0.212], [0.755, 0.207], [0.76, 0.202], [0.765, 0.197], [0.77, 0.19],
+  [0.775, 0.186], [0.78, 0.18], [0.785, 0.175], [0.79, 0.17], [0.795, 0.165],
+  [0.8, 0.16], [0.805, 0.154], [0.81, 0.149], [0.815, 0.144], [0.82, 0.138],
+  [0.825, 0.133], [0.83, 0.128], [0.835, 0.123], [0.84, 0.116], [0.845, 0.112],
+  [0.85, 0.107], [0.855, 0.102], [0.86, 0.096], [0.865, 0.091], [0.87, 0.085],
+  [0.875, 0.08], [0.88, 0.075], [0.885, 0.07], [0.89, 0.065], [0.895, 0.06],
+  [0.9, 0.054], [0.905, 0.049], [0.91, 0.044], [0.915, 0.039], [0.92, 0.033],
+  [0.925, 0.028], [0.93, 0.023], [0.935, 0.017], [0.94, 0.012], [0.945, 0.008],
+  [0.95, 0],
+];
+
+function lookupAmanahMobilDiskon(mode, rasio) {
+  if (!rasio || rasio <= 0) return 0;
+  const tbl = mode === "internal" ? AMANAH_MOBIL_DISKON_INTERNAL : AMANAH_MOBIL_DISKON_EKSTERNAL;
+  let rate = tbl[0][1];
+  for (const [minR, disc] of tbl) {
+    if (minR <= rasio + 1e-9) rate = disc;
+    else break;
+  }
+  return rate;
+}
+
+function computeAmanahMobil(mode, hargaOtr, uangPinjamanInput) {
+  const cfg = AMANAH_MOBIL_CONFIG[mode] || AMANAH_MOBIL_CONFIG.eksternal;
+  const otr = Number(hargaOtr) || 0;
+  const up = Number(uangPinjamanInput) || 0;
+
+  const dpKendaraan = Math.max(0, otr - up);
+  const dpPct = otr > 0 ? dpKendaraan / otr : 0;
+  const rasio = otr > 0 ? up / otr : 0;
+  const maxPlafonLtv = Math.min(otr * cfg.maxLtvRate, cfg.maxUp);
+
+  const diskonMunah = up > 0 && otr > 0 ? lookupAmanahMobilDiskon(mode, rasio) : 0;
+  const tarifEfektif = cfg.tarifMunah * (1 - diskonMunah);
+  const munahKotor = otr * cfg.tarifMunah;
+  const potonganDiskon = munahKotor * diskonMunah;
+  const munahBersih = munahKotor - potonganDiskon;
+
+  const notarisInfo = lookupAmanahMobilNotaris(up);
+  const tloInfo = lookupAmanahMobilTloCategory(otr);
+
+  // Premi TLO per tahun (TSI menyusut 100%, 90%, 80%, 70%, 60%)
+  const tloY1 = otr * 1.0 * tloInfo.rate;
+  const tloY2 = otr * 0.9 * tloInfo.rate;
+  const tloY3 = otr * 0.8 * tloInfo.rate;
+  const tloY4 = otr * 0.7 * tloInfo.rate;
+  const tloY5 = otr * 0.6 * tloInfo.rate;
+  const tloAkumulasi = {
+    12: tloY1,
+    18: tloY1 + tloY2 * 0.5,
+    24: tloY1 + tloY2,
+    36: tloY1 + tloY2 + tloY3,
+    48: tloY1 + tloY2 + tloY3 + tloY4,
+    60: tloY1 + tloY2 + tloY3 + tloY4 + tloY5,
+  };
+
+  // IJK Asuransi Kredit Akumulasi (12 = T1, 18 = standalone 18 bln, 24 = 12+24, 36 = 12+24+36, dst.)
+  const r = cfg.ijkRates;
+  const ijk12 = up * r[12];
+  const ijk18 = up * r[18];
+  const ijk24 = ijk12 + up * r[24];
+  const ijk36 = ijk24 + up * r[36];
+  const ijk48 = ijk36 + up * r[48];
+  const ijk60 = ijk48 + up * r[60];
+  const ijkAkumulasi = { 12: ijk12, 18: ijk18, 24: ijk24, 36: ijk36, 48: ijk48, 60: ijk60 };
+
+  const perTenor = AMANAH_MOBIL_TENORS.map((tenor) => {
+    const admin = up > 0 ? cfg.biayaAdmin : 0;
+    const notaris = notarisInfo.biaya;
+    const ijk = ijkAkumulasi[tenor] || 0;
+    const tlo = tloAkumulasi[tenor] || 0;
+    const totalBiayaAwal = dpKendaraan + admin + notaris + ijk + tlo;
+    const cicilanPokok = tenor ? up / tenor : 0;
+    const totalAngsuran = up > 0 ? Math.ceil((cicilanPokok + munahBersih) / 1000) * 1000 : 0;
+    const totalMunahTenor = up > 0 ? munahBersih * tenor : 0;
+    const totalPengembalian = up + totalMunahTenor;
+    return {
+      tenor,
+      otr,
+      dpKendaraan,
+      up,
+      admin,
+      notaris,
+      ijk,
+      tlo,
+      totalBiayaAwal,
+      tarifMunah: cfg.tarifMunah,
+      diskonMunah,
+      munahKotor,
+      potonganDiskon,
+      munahBersih,
+      cicilanPokok,
+      totalAngsuran,
+      totalMunahTenor,
+      totalPengembalian,
+    };
+  });
+
+  return {
+    cfg,
+    otr,
+    up,
+    dpKendaraan,
+    dpPct,
+    rasio,
+    maxPlafonLtv,
+    diskonMunah,
+    tarifEfektif,
+    munahKotor,
+    potonganDiskon,
+    munahBersih,
+    notarisInfo,
+    tloInfo,
+    perTenor,
+  };
+}
+
+function AmanahMobilCalculator({ prefill }) {
+  const [mode, setModeRaw] = useState("eksternal");
+  const [nama, setNama] = useState(prefill?.nama || "");
+  const [merekMobil, setMerekMobil] = useState("");
+  const [kondisi, setKondisi] = useState("Baru (On The Road)");
+  const [hargaOtr, setHargaOtr] = useState("");
+  const [uangPinjamanInput, setUangPinjamanInput] = useState("");
+
+  useEffect(() => {
+    if (prefill?.nama) setNama(prefill.nama);
+  }, [prefill]);
+
+  const cfg = AMANAH_MOBIL_CONFIG[mode];
+  const otrNum = Number(hargaOtr) || 0;
+  const upNum = Number(uangPinjamanInput) || 0;
+  const suggestedUP = Math.floor(Math.min(otrNum * cfg.maxLtvRate, cfg.maxUp) / 100000) * 100000;
+
+  const result = useMemo(
+    () => computeAmanahMobil(mode, otrNum, uangPinjamanInput),
+    [mode, otrNum, uangPinjamanInput]
+  );
+
+  const setMode = (m) => {
+    setModeRaw(m);
+  };
+
+  const handleReset = () => {
+    setNama("");
+    setMerekMobil("");
+    setKondisi("Baru (On The Road)");
+    setHargaOtr("");
+    setUangPinjamanInput("");
+  };
+
+  const biayaAwalRows = [
+    { key: "otr", label: "Harga Kendaraan / Nilai Taksiran", get: (r) => r.otr },
+    { key: "dpKendaraan", label: "Uang Muka / DP Kendaraan (Rp)", get: (r) => r.dpKendaraan },
+    { key: "up", label: "Pokok Pinjaman / Marhun Bih (MB)", get: (r) => r.up },
+    { key: "admin", label: "Biaya Administrasi (Mu'nah Akad)", get: (r) => r.admin },
+    { key: "notaris", label: `Biaya Pengikatan Notaris (${result.notarisInfo.jenis})`, get: (r) => r.notaris },
+    { key: "ijk", label: cfg.ijkLabel, get: (r) => r.ijk },
+    {
+      key: "tlo",
+      label: `Biaya Asuransi Kendaraan (TLO ${result.tloInfo.kategori !== "-" ? `${result.tloInfo.kategori} • ${(result.tloInfo.rate * 100).toFixed(2)}%` : "Sesuai Jadwal"})`,
+      get: (r) => r.tlo,
+    },
+    { key: "totalBiayaAwal", label: "TOTAL ESTIMASI BIAYA AKAD / AWAL (DP + BIAYA)", get: (r) => r.totalBiayaAwal, highlight: true },
+  ];
+
+  const angsuranRows = [
+    { key: "tarifMunah", label: "Tarif Mu'nah Pemeliharaan Standar / Bulan", get: (r) => `${(r.tarifMunah * 100).toFixed(mode === "internal" ? 3 : 2)}%`, isRaw: true },
+    { key: "diskonMunah", label: "Diskon Mu'nah Pemeliharaan (%)", get: (r) => `${(r.diskonMunah * 100).toFixed(2)}%`, isRaw: true },
+    { key: "munahKotor", label: "Mu'nah Pemeliharaan Kotor / Bulan (Sebelum Diskon)", get: (r) => r.munahKotor },
+    { key: "potonganDiskon", label: "Potongan Diskon Mu'nah / Bulan (Rp)", get: (r) => r.potonganDiskon },
+    { key: "munahBersih", label: "Mu'nah Pemeliharaan Bersih / Bulan (Setelah Diskon)", get: (r) => r.munahBersih },
+    { key: "cicilanPokok", label: "Cicilan Pokok Pinjaman / Bulan (Rp)", get: (r) => r.cicilanPokok },
+    { key: "totalAngsuran", label: "TOTAL ANGSURAN / BULAN (ROUNDUP 1000)", get: (r) => r.totalAngsuran, highlight: true },
+    { key: "totalMunahTenor", label: "Total Mu'nah Bersih Selama Tenor", get: (r) => r.totalMunahTenor },
+    { key: "totalPengembalian", label: "TOTAL PENGEMBALIAN PINJAMAN (POKOK + MU'NAH)", get: (r) => r.totalPengembalian, total: true },
+  ];
+
+  const slipRows = [
+    { label: "Uang Muka / DP Kendaraan", get: (r) => r.dpKendaraan },
+    { label: "Biaya Administrasi (Mu'nah Akad)", get: (r) => r.admin },
+    { label: `Biaya Notaris (${result.notarisInfo.jenis})`, get: (r) => r.notaris },
+    { label: "IJK Asuransi Kredit (Kafalah)", get: (r) => r.ijk },
+    { label: "Asuransi Kendaraan (TLO Fleksibel)", get: (r) => r.tlo },
+    { label: "ESTIMASI TOTAL BAYAR PERTAMA (DP + BIAYA)", get: (r) => r.totalBiayaAwal, strong: true },
+    { label: "Pokok Pembiayaan (Marhun Bih)", get: (r) => r.up },
+    { label: "Cicilan Pokok / Bulan", get: (r) => r.cicilanPokok },
+    { label: "Mu'nah Pemeliharaan Bersih / Bulan", get: (r) => r.munahBersih },
+    { label: "TOTAL ANGSURAN PER BULAN", get: (r) => r.totalAngsuran, strong: true },
+    { label: "TOTAL PENGEMBALIAN PINJAMAN", get: (r) => r.totalPengembalian },
+  ];
+
+  const tanggalCetak = () => new Date().toLocaleDateString("id-ID", { day: "2-digit", month: "long", year: "numeric" });
+
+  const handleDownloadPng = async () => {
+    const [logoDanantara, logoPegadaian] = await Promise.all([
+      loadImage(DANANTARA_LOGO),
+      loadImage(PEGADAIAN_LOGO),
+    ]);
+
+    const tenorCount = result.perTenor.length;
+    const labelW = 270;
+    const colW = 102;
+    const padding = 24;
+    const rowH = 26;
+    const width = Math.max(labelW + colW * tenorCount, 760);
+    const canvasWidth = width + padding * 2;
+    const dividerY = 66;
+    const headerH = dividerY + 106;
+    const canvasHeight = headerH + 28 + slipRows.length * rowH + 48;
+
+    const canvas = document.createElement("canvas");
+    const scale = 2;
+    canvas.width = canvasWidth * scale;
+    canvas.height = canvasHeight * scale;
+    const ctx = canvas.getContext("2d");
+    ctx.scale(scale, scale);
+
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, canvasWidth, canvasHeight);
+
+    if (logoDanantara) {
+      const dH = 26;
+      const dRatio = (logoDanantara.naturalWidth && logoDanantara.naturalHeight)
+        ? logoDanantara.naturalWidth / logoDanantara.naturalHeight : 3.78;
+      ctx.drawImage(logoDanantara, padding, 18, dH * dRatio, dH);
+    }
+    if (logoPegadaian) {
+      const pH = 34;
+      const pRatio = (logoPegadaian.naturalWidth && logoPegadaian.naturalHeight)
+        ? logoPegadaian.naturalWidth / logoPegadaian.naturalHeight : 1.88;
+      const pW = pH * pRatio;
+      ctx.drawImage(logoPegadaian, padding + width - pW, 14, pW, pH);
+    }
+
+    ctx.textAlign = "center";
+    const centerX = padding + width / 2;
+    ctx.fillStyle = "#0A5C36";
+    ctx.font = "bold 15px Arial, sans-serif";
+    ctx.fillText("PEGADAIAN SYARIAH DAAN MOGOT", centerX, 26);
+    ctx.fillStyle = "#5F5E5A";
+    ctx.font = "11.5px Arial, sans-serif";
+    ctx.fillText(`Ringkasan Simulasi Pembiayaan ${cfg.titleShort}`, centerX, 42);
+    ctx.fillStyle = "#888780";
+    ctx.font = "10px Arial, sans-serif";
+    ctx.fillText(cfg.subtitle, centerX, 56);
+
+    ctx.strokeStyle = "#0A5C36";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(padding, dividerY);
+    ctx.lineTo(padding + width, dividerY);
+    ctx.stroke();
+
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#2C2C2A";
+    ctx.font = "11.5px Arial, sans-serif";
+    const iy = dividerY + 18;
+    ctx.fillText(`Nama Calon Rahin (${mode === "internal" ? "Karyawan PKWTT" : "Nasabah"}): ${nama || "-"}`, padding, iy);
+    ctx.fillText(`Merek / Tipe Mobil: ${merekMobil || "-"} (${kondisi})`, padding, iy + 18);
+    ctx.fillText(`Harga OTR: ${formatRupiah(otrNum)}   •   DP: ${formatRupiah(result.dpKendaraan)}   •   Pokok Pembiayaan: ${formatRupiah(upNum)}`, padding, iy + 36);
+    ctx.fillText(`Diskon Mu'nah (${cfg.seRef}): ${(result.diskonMunah * 100).toFixed(2)}%   •   Tanggal Cetak: ${tanggalCetak()}`, padding, iy + 54);
+    ctx.fillText(`Kategori TLO: ${result.tloInfo.kategori} (${(result.tloInfo.rate * 100).toFixed(2)}%)   •   Notaris: ${result.notarisInfo.jenis} (${formatRupiah(result.notarisInfo.biaya)})`, padding, iy + 72);
+
+    let y = headerH;
+    ctx.fillStyle = "#F8F9FA";
+    ctx.fillRect(padding, y, width, 28);
+    ctx.fillStyle = "#3d3d3a";
+    ctx.font = "bold 11px Arial, sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText("Komponen Simulasi / Tenor", padding + 8, y + 18);
+    ctx.textAlign = "right";
+    result.perTenor.forEach((r, i) => {
+      ctx.fillText(`${r.tenor} Bulan`, padding + labelW + colW * (i + 1) - 8, y + 18);
+    });
+    y += 28;
+
+    slipRows.forEach((row) => {
+      if (row.strong) {
+        ctx.fillStyle = "#EEF6F0";
+        ctx.fillRect(padding, y, width, rowH);
+      }
+      ctx.strokeStyle = "#E5E3DA";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(padding, y + rowH);
+      ctx.lineTo(padding + width, y + rowH);
+      ctx.stroke();
+
+      ctx.fillStyle = row.strong ? "#0A5C36" : "#2C2C2A";
+      ctx.font = `${row.strong ? "bold " : ""}10.5px Arial, sans-serif`;
+      ctx.textAlign = "left";
+      ctx.fillText(row.label, padding + 8, y + 17);
+      ctx.textAlign = "right";
+      result.perTenor.forEach((r, i) => {
+        ctx.fillText(formatRupiah(row.get(r)), padding + labelW + colW * (i + 1) - 8, y + 17);
+      });
+      y += rowH;
+    });
+
+    ctx.strokeStyle = "#E5E3DA";
+    ctx.strokeRect(padding, headerH, width, 28 + slipRows.length * rowH);
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#888780";
+    ctx.font = "9.5px Arial, sans-serif";
+    ctx.fillText(
+      `Catatan: Simulasi mengacu ${cfg.seRef}. Total angsuran dibulatkan ke kelipatan Rp 1.000. Bersifat estimasi mengikuti approval resmi Pegadaian Syariah.`,
+      padding,
+      y + 20
+    );
+
+    const slug = (nama || merekMobil || "mobil").replace(/\s+/g, "-").toLowerCase();
+    const link = document.createElement("a");
+    link.download = `simulasi-amanah-mobil-${mode}-${slug}-${todayStr()}.png`;
+    link.href = canvas.toDataURL("image/png");
+    link.click();
+  };
+
+  const handleDownloadPdf = () => {
+    const headCells = result.perTenor.map((r) => `<th>${r.tenor} Bulan</th>`).join("");
+    const bodyRows = slipRows
+      .map((row) => {
+        const cells = result.perTenor.map((r) => `<td>${formatRupiah(row.get(r))}</td>`).join("");
+        return `<tr class="${row.strong ? "strong" : ""}"><td>${escapeHtml(row.label)}</td>${cells}</tr>`;
+      })
+      .join("");
+
+    const catatanHtml =
+      mode === "internal"
+        ? `<div class="note">
+            <strong>CATATAN &amp; KETENTUAN AMANAH INTERNAL (SE NO. 7 TAHUN 2026):</strong><br />
+            1. Khusus Karyawan Tetap (PKWTT) PT Pegadaian dengan DP minimal 5% (LTV maks. 95%, plafon Rp3 Jt s.d. Rp1 M).<br />
+            2. Tarif Mu'nah Pemeliharaan mobil 0,375%/bulan dari nilai taksiran; Biaya Mu'nah Akad flat Rp100.000,-; Ta'widh Rp0,-.<br />
+            3. Diskon Mu'nah Pemeliharaan diberikan otomatis sesuai Tabel II.7 SE No. 7 Tahun 2026.<br />
+            4. Total angsuran per bulan dibulatkan naik ke kelipatan Rp1.000,- terdekat.
+          </div>`
+        : `<div class="note">
+            <strong>CATATAN &amp; KETENTUAN AMANAH REGULER (SE NO. 6 TAHUN 2026):</strong><br />
+            1. Akad Rahn Tasjily (BPKB disimpan di Pegadaian, fisik kendaraan digunakan nasabah) dengan DP minimal 20% dari harga OTR.<br />
+            2. Tarif Mu'nah Pemeliharaan mobil 0,90%/bulan dari nilai taksiran; Biaya Administrasi (Mu'nah Akad) flat Rp200.000,-.<br />
+            3. Diskon Mu'nah Pemeliharaan otomatis sesuai Tabel II.7 SE No. 6 Tahun 2026; TLO &amp; IJK mengikuti ketentuan tarif yang berlaku.<br />
+            4. Total angsuran per bulan dibulatkan naik ke kelipatan Rp1.000,- terdekat.
+          </div>`;
+
+    const html = `<!doctype html>
+<html lang="id"><head><meta charset="utf-8" />
+<title>Slip Simulasi ${escapeHtml(cfg.titleShort)} - Pegadaian Syariah Daan Mogot</title>
+<style>
+  @page { margin: 14mm 12mm; }
+  body { font-family: Arial, Helvetica, sans-serif; color: #2C2C2A; margin: 0; padding: 18px; }
+  h1 { color: #0A5C36; font-size: 17px; margin: 0; font-weight: 700; letter-spacing: 0.3px; }
+  .sub { color: #5F5E5A; font-size: 11.5px; margin-bottom: 3px; }
+  .ketentuan { color: #888780; font-size: 10px; margin-top: 2px; }
+  h2 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.7px; color: #B5872B; margin: 14px 0 6px; font-weight: 700; }
+  table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 11.5px; }
+  th { text-align: right; padding: 7px 8px; background: #F8F9FA; color: #5F5E5A; border-bottom: 1.5px solid #123530; font-size: 10.5px; }
+  th:first-child, td:first-child { text-align: left; }
+  td { text-align: right; padding: 6px 8px; border-bottom: 1px solid #F1EFE8; }
+  tr.strong td { font-weight: 700; color: #0A5C36; background: #EEF6F0; }
+  .note { font-size: 10.5px; color: #5F5E5A; margin-top: 14px; padding-top: 8px; border-top: 1px dashed #DCD4C0; line-height: 1.45; }
+</style></head>
+<body>
+  <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #0A5C36; padding-bottom: 10px; margin-bottom: 12px;">
+    <div style="width: 110px; display: flex; justify-content: flex-start; align-items: center;">
+      <img src="${DANANTARA_LOGO}" alt="Logo Danantara Indonesia" style="height: 28px; width: auto; object-fit: contain;" />
+    </div>
+    <div style="flex: 1; text-align: center; padding: 0 10px;">
+      <h1>PEGADAIAN SYARIAH DAAN MOGOT</h1>
+      <div class="sub" style="margin-top: 2px; font-weight: 600;">SLIP SIMULASI PEMBIAYAAN KENDARAAN (MOBIL) — ${escapeHtml(cfg.titleShort.toUpperCase())}</div>
+      <div class="ketentuan">${escapeHtml(cfg.subtitle)}</div>
+    </div>
+    <div style="width: 110px; display: flex; justify-content: flex-end; align-items: center;">
+      <img src="${PEGADAIAN_LOGO}" alt="Logo Pegadaian Syariah" style="height: 36px; width: auto; object-fit: contain;" />
+    </div>
+  </div>
+
+  <h2>I. Informasi Nasabah &amp; Kendaraan</h2>
+  <div class="sub">Nama Calon Rahin (${mode === "internal" ? "Karyawan PKWTT" : "Nasabah"}): <strong>${escapeHtml(nama || "-")}</strong></div>
+  <div class="sub">Merek / Tipe Kendaraan: <strong>${escapeHtml(merekMobil || "-")}</strong> (${escapeHtml(kondisi)})</div>
+  <div class="sub">Harga Kendaraan (OTR Dealer): <strong>${formatRupiah(otrNum)}</strong></div>
+  <div class="sub">Uang Muka / DP Disetor: <strong>${formatRupiah(result.dpKendaraan)}</strong> (${(result.dpPct * 100).toFixed(2)}%)</div>
+  <div class="sub">Pokok Pembiayaan (Marhun Bih): <strong>${formatRupiah(upNum)}</strong></div>
+  <div class="sub">Diskon Mu'nah Pemeliharaan (${escapeHtml(cfg.seRef)}): <strong>${(result.diskonMunah * 100).toFixed(2)}%</strong></div>
+  <div class="sub">Tanggal Simulasi Diterbitkan: ${tanggalCetak()}</div>
+
+  <h2>II. Ringkasan Estimasi Biaya Akad Awal &amp; Angsuran Bulanan per Tenor</h2>
+  <table>
+    <thead><tr><th>Komponen Simulasi / Tenor</th>${headCells}</tr></thead>
+    <tbody>${bodyRows}</tbody>
+  </table>
+  ${catatanHtml}
+  <div style="margin-top: 28px; display: flex; justify-content: space-between; font-size: 11px;">
+    <div style="text-align: center; width: 200px;">
+      <div>Calon Rahin (Nasabah),</div>
+      <div style="margin-top: 48px;">( _______________________ )</div>
+    </div>
+    <div style="text-align: center; width: 200px;">
+      <div>Sales / Account Officer,</div>
+      <div style="margin-top: 48px;">( _______________________ )</div>
+    </div>
+  </div>
+</body></html>`;
+
+    const win = window.open("", "_blank");
+    if (!win) { alert("Popup diblokir browser. Izinkan popup untuk situs ini agar bisa mengunduh."); return; }
+    win.document.open();
+    win.document.write(html);
+    win.document.close();
+    win.onload = () => { win.focus(); win.print(); };
+    setTimeout(() => { win.focus(); win.print(); }, 400);
+  };
+
+  const handleDownloadInternalPdf = async () => {
+    const [logoDanantara, logoPegadaian] = await Promise.all([
+      loadImage(DANANTARA_LOGO),
+      loadImage(PEGADAIAN_LOGO),
+    ]);
+
+    const tenorCount = result.perTenor.length;
+    const labelW = 310;
+    const colW = 100;
+    const padding = 26;
+    const rowH = 25;
+    const width = Math.max(labelW + colW * tenorCount, 840);
+    const canvasWidth = width + padding * 2;
+
+    const paramPairs = [
+      ["Kategori Nasabah", `${cfg.label} (${cfg.seRef})`],
+      ["Tanggal Simulasi Cetak", tanggalCetak()],
+      [mode === "internal" ? "Nama Karyawan PKWTT" : "Nama Calon Rahin", nama || "-"],
+      ["Merek / Tipe Mobil", merekMobil || "-"],
+      ["Kondisi Kendaraan", kondisi],
+      ["Harga OTR / Taksiran (HPS)", formatRupiah(otrNum)],
+      ["Uang Muka / DP Kendaraan", `${formatRupiah(result.dpKendaraan)} (${(result.dpPct * 100).toFixed(2)}%)`],
+      ["Uang Pinjaman / Marhun Bih", formatRupiah(upNum)],
+      ["Rasio UP / Taksiran (LTV)", `${(result.rasio * 100).toFixed(2)}%`],
+      ["Biaya Mu'nah Akad (Admin)", formatRupiah(cfg.biayaAdmin)],
+      ["Tarif Mu'nah Standar / Bln", `${(cfg.tarifMunah * 100).toFixed(mode === "internal" ? 3 : 2)}%`],
+      ["Diskon Mu'nah Pemeliharaan", `${(result.diskonMunah * 100).toFixed(2)}%`],
+      ["Tarif Mu'nah Efektif / Bln", `${(result.tarifEfektif * 100).toFixed(5)}%`],
+      ["Pengikatan & TLO Mobil", `${result.notarisInfo.jenis} (${formatRupiah(result.notarisInfo.biaya)}) • ${result.tloInfo.kategori} (${(result.tloInfo.rate * 100).toFixed(2)}%)`],
+    ];
+    const paramRowCount = Math.ceil(paramPairs.length / 2);
+    const paramBoxH = paramRowCount * 21 + 14;
+
+    const dividerY = 68;
+    const canvasHeight =
+      dividerY +
+      26 + paramBoxH +
+      26 + 26 + biayaAwalRows.length * rowH +
+      26 + 26 + angsuranRows.length * rowH +
+      52;
+
+    const canvas = document.createElement("canvas");
+    const scale = 2.5;
+    canvas.width = canvasWidth * scale;
+    canvas.height = canvasHeight * scale;
+    const ctx = canvas.getContext("2d");
+    ctx.scale(scale, scale);
+
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, canvasWidth, canvasHeight);
+
+    if (logoDanantara) {
+      const dH = 26;
+      const dRatio = (logoDanantara.naturalWidth && logoDanantara.naturalHeight)
+        ? logoDanantara.naturalWidth / logoDanantara.naturalHeight : 3.78;
+      ctx.drawImage(logoDanantara, padding, 18, dH * dRatio, dH);
+    }
+    if (logoPegadaian) {
+      const pH = 34;
+      const pRatio = (logoPegadaian.naturalWidth && logoPegadaian.naturalHeight)
+        ? logoPegadaian.naturalWidth / logoPegadaian.naturalHeight : 1.88;
+      const pW = pH * pRatio;
+      ctx.drawImage(logoPegadaian, padding + width - pW, 14, pW, pH);
+    }
+
+    ctx.textAlign = "center";
+    const centerX = padding + width / 2;
+    ctx.fillStyle = "#0A5C36";
+    ctx.font = "bold 15px Arial, sans-serif";
+    ctx.fillText("PEGADAIAN SYARIAH DAAN MOGOT", centerX, 26);
+    ctx.fillStyle = "#2C2C2A";
+    ctx.font = "bold 11.5px Arial, sans-serif";
+    ctx.fillText(`DOKUMEN INTERNAL — DATA LENGKAP SIMULASI ${cfg.titleShort.toUpperCase()}`, centerX, 43);
+    ctx.fillStyle = "#6F837D";
+    ctx.font = "10px Arial, sans-serif";
+    ctx.fillText(cfg.subtitle, centerX, 57);
+
+    ctx.strokeStyle = "#0A5C36";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(padding, dividerY);
+    ctx.lineTo(padding + width, dividerY);
+    ctx.stroke();
+
+    let y = dividerY + 18;
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#B5872B";
+    ctx.font = "bold 11px Arial, sans-serif";
+    ctx.fillText("1. PARAMETER INPUT SIMULASI KENDARAAN (MOBIL) & RINGKASAN METRIK", padding, y);
+    y += 7;
+
+    ctx.fillStyle = "#F8F9FA";
+    ctx.fillRect(padding, y, width, paramBoxH);
+    ctx.strokeStyle = "#E5E3DA";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(padding, y, width, paramBoxH);
+
+    const halfW = width / 2;
+    for (let i = 0; i < paramPairs.length; i++) {
+      const col = i % 2;
+      const row = Math.floor(i / 2);
+      const px = padding + 10 + col * halfW;
+      const py = y + 18 + row * 21;
+      ctx.fillStyle = "#5F5E5A";
+      ctx.font = "10.5px Arial, sans-serif";
+      ctx.fillText(`${paramPairs[i][0]}:`, px, py);
+      ctx.fillStyle = "#16302C";
+      ctx.font = "bold 10.5px Arial, sans-serif";
+      ctx.fillText(String(paramPairs[i][1]), px + 165, py);
+    }
+    y += paramBoxH + 18;
+
+    const drawTable = (title, colTitle, rows) => {
+      ctx.textAlign = "left";
+      ctx.fillStyle = "#B5872B";
+      ctx.font = "bold 11px Arial, sans-serif";
+      ctx.fillText(title, padding, y);
+      y += 7;
+      const startY = y;
+      ctx.fillStyle = "#F8F9FA";
+      ctx.fillRect(padding, y, width, 26);
+      ctx.strokeStyle = "#123530";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(padding, y + 26);
+      ctx.lineTo(padding + width, y + 26);
+      ctx.stroke();
+
+      ctx.fillStyle = "#3F5A54";
+      ctx.font = "bold 10.5px Arial, sans-serif";
+      ctx.textAlign = "left";
+      ctx.fillText(colTitle, padding + 8, y + 17);
+      ctx.textAlign = "right";
+      result.perTenor.forEach((r, i) => {
+        ctx.fillText(`${r.tenor} Bulan`, padding + labelW + colW * (i + 1) - 8, y + 17);
+      });
+      y += 26;
+
+      rows.forEach((row) => {
+        if (row.highlight) {
+          ctx.fillStyle = "#EEF6F0";
+          ctx.fillRect(padding, y, width, rowH);
+        } else if (row.total) {
+          ctx.fillStyle = "#F6F3EA";
+          ctx.fillRect(padding, y, width, rowH);
+        }
+        ctx.strokeStyle = "#E5E3DA";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(padding, y + rowH);
+        ctx.lineTo(padding + width, y + rowH);
+        ctx.stroke();
+
+        ctx.fillStyle = row.highlight ? "#0A5C36" : row.total ? "#123530" : "#2C2C2A";
+        ctx.font = `${row.highlight || row.total ? "bold " : ""}10.5px Arial, sans-serif`;
+        ctx.textAlign = "left";
+        ctx.fillText(row.label, padding + 8, y + 16);
+        ctx.textAlign = "right";
+        result.perTenor.forEach((r, i) => {
+          const val = row.isRaw ? row.get(r) : formatRupiah(row.get(r));
+          ctx.fillText(String(val), padding + labelW + colW * (i + 1) - 8, y + 16);
+        });
+        y += rowH;
+      });
+
+      ctx.strokeStyle = "#DCD4C0";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(padding, startY, width, 26 + rows.length * rowH);
+      y += 18;
+    };
+
+    drawTable(
+      "2. MATRIKS RINCIAN BIAYA PENCAIRAN AWAL & PEMBAYARAN PERTAMA PER TENOR",
+      "Komponen Biaya / Tenor",
+      biayaAwalRows
+    );
+    drawTable(
+      "3. MATRIKS RINCIAN ANGSURAN BULANAN (POKOK, MU'NAH PEMELIHARAAN & TOTAL PENGEMBALIAN)",
+      "Komponen Angsuran / Tenor",
+      angsuranRows
+    );
+
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#6F837D";
+    ctx.font = "9.5px Arial, sans-serif";
+    ctx.fillText(
+      `Dokumen Internal Pegadaian Syariah Daan Mogot — Data lengkap simulasi ${cfg.titleShort} (${cfg.seRef}).`,
+      padding,
+      y + 4
+    );
+
+    const slug = (nama || merekMobil || "mobil").replace(/\s+/g, "-").toLowerCase();
+    downloadCanvasAsPdf(canvas, `pdf-internal-amanah-mobil-${mode}-${slug}-${todayStr()}.pdf`);
+  };
+
+  const overLtv = otrNum > 0 && upNum > result.maxPlafonLtv;
+  const underMinInternal = mode === "internal" && upNum > 0 && upNum < cfg.minUp;
+  const overMaxInternal = mode === "internal" && upNum > cfg.maxUp;
+  const overOtr = otrNum > 0 && upNum > otrNum;
+
+  return (
+    <div className="simulator-panel" style={{ fontFamily: "Georgia, 'Iowan Old Style', serif", color: "#16302C" }}>
+      <div className="simulator-header" style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 16, borderBottom: "2px solid #123530", paddingBottom: 14, marginBottom: 22, flexWrap: "wrap" }}>
+        <div>
+          <div style={{ fontSize: 27, fontWeight: 700, color: "#123530", letterSpacing: 0.2 }}>Simulasi Amanah Mobil</div>
+          <div style={{ fontFamily: "'Helvetica Neue', Arial, sans-serif", fontSize: 13, color: "#3F5A54", marginTop: 2 }}>
+            {cfg.subtitle}
+          </div>
+        </div>
+        <div style={{ display: "inline-flex", background: "#fff", border: "1px solid #DCD4C0", borderRadius: 999, padding: 3, fontFamily: "'Helvetica Neue', Arial, sans-serif" }}>
+          <button onClick={() => setMode("eksternal")} style={{ border: "none", background: mode === "eksternal" ? "#1F4D43" : "transparent", color: mode === "eksternal" ? "#fff" : "#3F5A54", padding: "8px 16px", borderRadius: 999, fontSize: 13.5, fontWeight: 600, cursor: "pointer" }}>Nasabah Eksternal</button>
+          <button onClick={() => setMode("internal")} style={{ border: "none", background: mode === "internal" ? "#1F4D43" : "transparent", color: mode === "internal" ? "#fff" : "#3F5A54", padding: "8px 16px", borderRadius: 999, fontSize: 13.5, fontWeight: 600, cursor: "pointer" }}>Nasabah Internal</button>
+        </div>
+      </div>
+
+      {/* 1. Parameter Input */}
+      <div className="simulator-data-card" style={{ background: "#fff", border: "1px solid #DCD4C0", borderRadius: 10, padding: 22, marginBottom: 20 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16, flexWrap: "wrap", gap: 8 }}>
+          <div style={{ fontSize: 12, textTransform: "uppercase", letterSpacing: 1, color: "#B5872B", fontFamily: "'Helvetica Neue', Arial, sans-serif", fontWeight: 700 }}>
+            1. Parameter Input Simulasi Mobil ({cfg.label} — {cfg.seRef})
+          </div>
+          <button
+            type="button"
+            onClick={handleReset}
+            style={{
+              fontFamily: "'Helvetica Neue', Arial, sans-serif", fontSize: 12, fontWeight: 500,
+              padding: "5px 12px", borderRadius: 6, border: "1px solid #DCD4C0", background: "#fff", color: "#5F5E5A", cursor: "pointer"
+            }}
+          >
+            Reset Form
+          </button>
+        </div>
+
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
+          <div>
+            <label style={simLabelStyle}>{mode === "internal" ? "Nama Calon Rahin (Karyawan PKWTT)" : "Nama Calon Rahin (Nasabah)"}</label>
+            <input style={simFieldStyle} value={nama} onChange={(e) => setNama(e.target.value)} placeholder="Contoh: Bapak Ahmad" />
+          </div>
+          <div>
+            <label style={simLabelStyle}>Merek / Tipe Mobil</label>
+            <input style={simFieldStyle} value={merekMobil} onChange={(e) => setMerekMobil(e.target.value)} placeholder="Contoh: Toyota Avanza 1.5 G CVT" />
+          </div>
+          <div>
+            <label style={simLabelStyle}>Kondisi Kendaraan</label>
+            <select style={simFieldStyle} value={kondisi} onChange={(e) => setKondisi(e.target.value)}>
+              <option value="Baru (On The Road)">Baru (On The Road)</option>
+              <option value="Bekas">Bekas</option>
+            </select>
+          </div>
+          <div>
+            <label style={simLabelStyle}>Harga Kendaraan / Nilai Taksiran (HPS) (Rp)</label>
+            <input
+              type="text"
+              inputMode="numeric"
+              style={simFieldStyle}
+              value={formatRupiahInput(hargaOtr)}
+              onChange={(e) => setHargaOtr(parseRupiahInput(e.target.value))}
+              placeholder={mode === "internal" ? "Contoh: Rp 350.000.000" : "Contoh: Rp 300.000.000"}
+            />
+          </div>
+          <div style={{ gridColumn: "span 2" }}>
+            <label style={simLabelStyle}>Uang Pinjaman / Marhun Bih (UP) (Rp)</label>
+            <input
+              type="text"
+              inputMode="numeric"
+              style={simFieldStyle}
+              value={formatRupiahInput(uangPinjamanInput)}
+              onChange={(e) => setUangPinjamanInput(parseRupiahInput(e.target.value))}
+              placeholder={mode === "internal" ? "Contoh: Rp 280.000.000" : "Contoh: Rp 240.000.000"}
+            />
+            <div style={{ fontFamily: "'Helvetica Neue', Arial, sans-serif", fontSize: 11.5, color: "#3F5A54", marginTop: 5 }}>
+              DP Minimal {(cfg.dpMinRate * 100).toFixed(0)}% (Maks. LTV {(cfg.maxLtvRate * 100).toFixed(0)}%
+              {mode === "internal" ? ", Plafon Rp 3 Jt s.d. Rp 1 M" : ""}):{" "}
+              <strong>{formatRupiah(result.maxPlafonLtv)}</strong>.{" "}
+              {otrNum > 0 && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setUangPinjamanInput(String(suggestedUP))}
+                    style={{ border: "none", background: "none", color: "#1F4D43", cursor: "pointer", fontSize: 11.5, textDecoration: "underline", padding: 0, fontWeight: 600, fontFamily: "inherit" }}
+                  >
+                    Gunakan saran DP {(cfg.dpMinRate * 100).toFixed(0)}% ({formatRupiah(suggestedUP)})
+                  </button>
+                  {mode === "internal" && (
+                    <>
+                      {" "}•{" "}
+                      <button
+                        type="button"
+                        onClick={() => setUangPinjamanInput(String(Math.floor(Math.min(otrNum * 0.8, cfg.maxUp) / 100000) * 100000))}
+                        style={{ border: "none", background: "none", color: "#1F4D43", cursor: "pointer", fontSize: 11.5, textDecoration: "underline", padding: 0, fontWeight: 600, fontFamily: "inherit" }}
+                      >
+                        DP 20% ({formatRupiah(Math.floor(Math.min(otrNum * 0.8, cfg.maxUp) / 100000) * 100000)})
+                      </button>
+                    </>
+                  )}
+                </>
+              )}
+            </div>
+            {overOtr && (
+              <div style={{ fontFamily: "'Helvetica Neue', Arial, sans-serif", fontSize: 12, color: "#A32D2D", marginTop: 5, fontWeight: 600 }}>
+                Peringatan: Uang pinjaman melebihi Harga OTR kendaraan.
+              </div>
+            )}
+            {!overOtr && overLtv && (
+              <div style={{ fontFamily: "'Helvetica Neue', Arial, sans-serif", fontSize: 12, color: "#A32D2D", marginTop: 5, fontWeight: 600 }}>
+                Peringatan: Uang pinjaman melebihi batas maksimal LTV {(cfg.maxLtvRate * 100).toFixed(0)}% ({formatRupiah(result.maxPlafonLtv)}).
+              </div>
+            )}
+            {overMaxInternal && (
+              <div style={{ fontFamily: "'Helvetica Neue', Arial, sans-serif", fontSize: 12, color: "#A32D2D", marginTop: 5, fontWeight: 600 }}>
+                Peringatan: Plafon maksimal Amanah Internal adalah Rp 1.000.000.000.
+              </div>
+            )}
+            {underMinInternal && (
+              <div style={{ fontFamily: "'Helvetica Neue', Arial, sans-serif", fontSize: 12, color: "#A32D2D", marginTop: 5, fontWeight: 600 }}>
+                Peringatan: Plafon minimal Amanah Internal adalah Rp 3.000.000.
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* 6 Metric Cards */}
+        <div className="simulator-metrics" style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 12, marginTop: 20 }}>
+          <div style={simMetricCardStyle}>
+            <div style={simMetricKStyle}>Nominal Uang Muka / DP</div>
+            <div style={simMetricVStyle}>{formatRupiah(result.dpKendaraan)}</div>
+            <div style={{ fontSize: 11, color: "#6F837D", marginTop: 2 }}>
+              {(result.dpPct * 100).toFixed(2)}% dari Harga OTR (Min. {(cfg.dpMinRate * 100).toFixed(0)}%)
+            </div>
+          </div>
+          <div style={simMetricCardStyle}>
+            <div style={simMetricKStyle}>Rasio UP / Taksiran (LTV)</div>
+            <div style={simMetricVStyle}>{(result.rasio * 100).toFixed(2)}%</div>
+            <div style={{ fontSize: 11, color: "#6F837D", marginTop: 2 }}>Dasar diskon mu'nah {cfg.seRef}</div>
+          </div>
+          <div style={simMetricCardStyle}>
+            <div style={simMetricKStyle}>Biaya Mu'nah Akad (Admin)</div>
+            <div style={simMetricVStyle}>{formatRupiah(cfg.biayaAdmin)}</div>
+            <div style={{ fontSize: 11, color: "#6F837D", marginTop: 2 }}>Flat per akad ({cfg.seRef})</div>
+          </div>
+          <div style={simMetricCardStyle}>
+            <div style={simMetricKStyle}>Diskon Mu'nah Pemeliharaan</div>
+            <div style={simMetricVStyle}>{(result.diskonMunah * 100).toFixed(2)}%</div>
+            <div style={{ fontSize: 11, color: "#6F837D", marginTop: 2 }}>Otomatis Tabel II.7 {cfg.seRef}</div>
+          </div>
+          <div style={simMetricCardStyle}>
+            <div style={simMetricKStyle}>Tarif Mu'nah Efektif / Bln</div>
+            <div style={simMetricVStyle}>{(result.tarifEfektif * 100).toFixed(4)}%</div>
+            <div style={{ fontSize: 11, color: "#6F837D", marginTop: 2 }}>Standar {(cfg.tarifMunah * 100).toFixed(mode === "internal" ? 3 : 2)}% x Taksiran</div>
+          </div>
+          <div style={simMetricCardStyle}>
+            <div style={simMetricKStyle}>Notaris ({result.notarisInfo.jenis}) &amp; TLO</div>
+            <div style={simMetricVStyle}>{formatRupiah(result.notarisInfo.biaya)}</div>
+            <div style={{ fontSize: 11, color: "#6F837D", marginTop: 2 }}>
+              TLO {result.tloInfo.kategori} ({(result.tloInfo.rate * 100).toFixed(2)}%/thn)
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* 2. Matriks Rincian Biaya Pencairan Awal & Pembayaran Pertama */}
+      <div className="simulator-result-card" style={{ background: "#fff", border: "1px solid #DCD4C0", borderRadius: 10, padding: 22 }}>
+        <div style={{ marginBottom: 16 }}>
+          <div style={{ fontSize: 12, textTransform: "uppercase", letterSpacing: 1, color: "#B5872B", fontFamily: "'Helvetica Neue', Arial, sans-serif", fontWeight: 700 }}>
+            2. Matriks Rincian Biaya Pencairan Awal &amp; Pembayaran Pertama per Tenor
+          </div>
+          <div style={{ fontFamily: "'Helvetica Neue', Arial, sans-serif", fontSize: 12, color: "#5F5E5A", marginTop: 2 }}>
+            Tenor 12 s.d. 60 Bulan • TLO Fleksibel ({result.tloInfo.kategori} {result.tloInfo.range}) • IJK Akumulasi {cfg.label}
+          </div>
+        </div>
+        <div className="simulator-table-wrap" style={{ overflow: "auto" }}>
+          <table style={{ width: "100%", borderCollapse: "collapse", fontFamily: "'Helvetica Neue', Arial, sans-serif", fontSize: 13 }}>
+            <thead>
+              <tr>
+                <th style={simThStyle("left")}>Komponen Simulasi / Tenor</th>
+                {result.perTenor.map((r) => <th key={r.tenor} style={simThStyle("right")}>{r.tenor} bln</th>)}
+              </tr>
+            </thead>
+            <tbody>
+              {biayaAwalRows.map((row) => (
+                <tr key={row.key} style={row.highlight ? simAngsuranRowStyle : { borderBottom: "1px solid #DCD4C0" }}>
+                  <td style={{ padding: "9px 10px", textAlign: "left", fontWeight: row.highlight ? 700 : 400 }}>{row.label}</td>
+                  {result.perTenor.map((r) => (
+                    <td key={r.tenor} style={{ padding: "9px 10px", textAlign: "right" }}>
+                      {formatRupiah(row.get(r))}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* 3. Matriks Rincian Angsuran Bulanan */}
+      <div className="simulator-result-card" style={{ background: "#fff", border: "1px solid #DCD4C0", borderRadius: 10, padding: 22, marginTop: 20 }}>
+        <div style={{ marginBottom: 16 }}>
+          <div style={{ fontSize: 12, textTransform: "uppercase", letterSpacing: 1, color: "#B5872B", fontFamily: "'Helvetica Neue', Arial, sans-serif", fontWeight: 700 }}>
+            3. Matriks Rincian Angsuran Bulanan (Pokok &amp; Mu'nah Pemeliharaan)
+          </div>
+          <div style={{ fontFamily: "'Helvetica Neue', Arial, sans-serif", fontSize: 12, color: "#5F5E5A", marginTop: 2 }}>
+            {cfg.tarifMunahLabel} • Total angsuran dibulatkan ke kelipatan Rp 1.000 terdekat
+          </div>
+        </div>
+        <div className="simulator-table-wrap" style={{ overflow: "auto" }}>
+          <table style={{ width: "100%", borderCollapse: "collapse", fontFamily: "'Helvetica Neue', Arial, sans-serif", fontSize: 13 }}>
+            <thead>
+              <tr>
+                <th style={simThStyle("left")}>Komponen Simulasi / Tenor</th>
+                {result.perTenor.map((r) => <th key={r.tenor} style={simThStyle("right")}>{r.tenor} bln</th>)}
+              </tr>
+            </thead>
+            <tbody>
+              {angsuranRows.map((row) => (
+                <tr key={row.key} style={row.total ? simTotalRowStyle : row.highlight ? simAngsuranRowStyle : { borderBottom: "1px solid #DCD4C0" }}>
+                  <td style={{ padding: "9px 10px", textAlign: "left", fontWeight: row.total || row.highlight ? 700 : 400 }}>{row.label}</td>
+                  {result.perTenor.map((r) => (
+                    <td key={r.tenor} style={{ padding: "9px 10px", textAlign: "right" }}>
+                      {row.isRaw ? row.get(r) : formatRupiah(row.get(r))}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div style={{ fontFamily: "'Helvetica Neue', Arial, sans-serif", fontSize: 12, color: "#3F5A54", marginTop: 14, paddingTop: 12, borderTop: "1px dashed #DCD4C0", lineHeight: 1.55 }}>
+          {mode === "internal"
+            ? "Catatan (SE No. 7/2026): Khusus Karyawan Tetap (PKWTT) PT Pegadaian. DP min. 5%, plafon Rp 3 Jt s.d. Rp 1 M (LTV maks. 95%), Mu'nah Akad flat Rp 100.000, Ta'widh Rp 0, angsuran roundup Rp 1.000."
+            : "Catatan (SE No. 6/2026): Akad Rahn Tasjily (BPKB disimpan di Pegadaian). DP min. 20%, tarif Mu'nah 0,90%/bulan dari nilai taksiran dengan diskon otomatis Tabel II.7, Mu'nah Akad flat Rp 200.000, angsuran roundup Rp 1.000."}
+        </div>
+        <div style={{ display: "flex", gap: 10, marginTop: 16, flexWrap: "wrap" }}>
+          <button
+            onClick={handleDownloadPdf}
+            style={{ fontFamily: "'Helvetica Neue', Arial, sans-serif", fontSize: 13.5, fontWeight: 600, padding: "10px 18px", borderRadius: 6, border: "1px solid #1F4D43", background: "#1F4D43", color: "#fff", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6 }}
+          >
+            <Printer size={16} /> Cetak Ringkasan untuk Nasabah
+          </button>
+          <button
+            onClick={handleDownloadPng}
+            style={{ fontFamily: "'Helvetica Neue', Arial, sans-serif", fontSize: 13.5, fontWeight: 600, padding: "10px 18px", borderRadius: 6, border: "1px solid #DCD4C0", background: "#fff", color: "#16302C", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6 }}
+          >
+            <Download size={16} /> Ekspor Gambar (PNG)
+          </button>
+          <button
+            onClick={handleDownloadInternalPdf}
+            style={{ fontFamily: "'Helvetica Neue', Arial, sans-serif", fontSize: 13.5, fontWeight: 600, padding: "10px 18px", borderRadius: 6, border: "1px solid #B5872B", background: "#FDF8EE", color: "#7A5813", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6 }}
+          >
+            <FileDown size={16} /> PDF Internal
+          </button>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 function AgunanCalculator({ productKey, prefill }) {
@@ -5031,12 +6015,17 @@ function AgunanCalculator({ productKey, prefill }) {
 
 function SimulasiProdukPanel({ prefill }) {
   const [product, setProduct] = useState(prefill?.product || "arrum_bpkb");
+  const [amanahSub, setAmanahSub] = useState("mobil");
   const tabs = [
     { key: "arrum_bpkb", label: "Arrum BPKB / Mikro" },
     { key: "arrum_multiguna", label: "Arrum Multiguna" },
     { key: "arrum_kur", label: "Arrum Express Loan KUR" },
     { key: "rtt", label: "Rahn Tasjily Tanah (RTT)" },
     { key: "amanah", label: "Amanah" },
+  ];
+  const amanahSubTabs = [
+    { key: "mobil", label: "Amanah Mobil" },
+    { key: "motor", label: "Amanah Motor" },
   ];
 
   useEffect(() => {
@@ -5047,7 +6036,7 @@ function SimulasiProdukPanel({ prefill }) {
 
   return (
     <div>
-      <div className="simulator-product-tabs" style={{ display: "flex", gap: 8, marginBottom: 18, flexWrap: "wrap", fontFamily: "'Helvetica Neue', Arial, sans-serif" }}>
+      <div className="simulator-product-tabs" style={{ display: "flex", gap: 8, marginBottom: product === "amanah" ? 12 : 18, flexWrap: "wrap", fontFamily: "'Helvetica Neue', Arial, sans-serif" }}>
         {tabs.map((t) => {
           const active = product === t.key;
           return (
@@ -5061,7 +6050,61 @@ function SimulasiProdukPanel({ prefill }) {
           );
         })}
       </div>
-      {product === "amanah" ? <AmanahCalculator prefill={prefill} /> : <AgunanCalculator productKey={product} prefill={prefill} />}
+
+      {product === "amanah" && (
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 10,
+            marginBottom: 18,
+            padding: "8px 12px",
+            background: "#F6F3EA",
+            border: "1px solid #DCD4C0",
+            borderRadius: 10,
+            flexWrap: "wrap",
+            fontFamily: "'Helvetica Neue', Arial, sans-serif",
+          }}
+        >
+          <span style={{ fontSize: 12, fontWeight: 700, color: "#B5872B", textTransform: "uppercase", letterSpacing: 0.6 }}>
+            Amanah &rsaquo;
+          </span>
+          <div style={{ display: "inline-flex", gap: 6, flexWrap: "wrap" }}>
+            {amanahSubTabs.map((sub) => {
+              const active = amanahSub === sub.key;
+              return (
+                <button
+                  key={sub.key}
+                  type="button"
+                  onClick={() => setAmanahSub(sub.key)}
+                  style={{
+                    padding: "7px 16px",
+                    borderRadius: 999,
+                    border: `1px solid ${active ? "#0A5C36" : "#DCD4C0"}`,
+                    background: active ? "#0A5C36" : "#fff",
+                    color: active ? "#fff" : "#3F5A54",
+                    fontSize: 13,
+                    fontWeight: 600,
+                    cursor: "pointer",
+                  }}
+                >
+                  {sub.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {product === "amanah" ? (
+        amanahSub === "mobil" ? (
+          <AmanahMobilCalculator prefill={prefill} />
+        ) : (
+          <AmanahCalculator prefill={prefill} />
+        )
+      ) : (
+        <AgunanCalculator productKey={product} prefill={prefill} />
+      )}
     </div>
   );
 }

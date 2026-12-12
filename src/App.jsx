@@ -3985,7 +3985,7 @@ const AMANAH_MOBIL_CONFIG = {
     tarifMunah: 0.009,
     tarifMunahLabel: "0,90% x Nilai Taksiran / Bulan (SE No. 6/2026)",
     ijkRates: { 12: 0.00766, 18: 0.00926, 24: 0.01301, 36: 0.0183, 48: 0.02295, 60: 0.02534 },
-    ijkLabel: "Biaya IJK Asuransi Kredit (Akumulasi)",
+    ijkLabel: "Biaya IJK Asuransi Kredit (Kafalah)",
   },
   internal: {
     label: "Nasabah Internal",
@@ -4000,7 +4000,7 @@ const AMANAH_MOBIL_CONFIG = {
     tarifMunah: 0.00375,
     tarifMunahLabel: "0,375% x Nilai Taksiran / Bulan (SE No. 7/2026)",
     ijkRates: { 12: 0.00225, 18: 0.00379, 24: 0.00456, 36: 0.0064, 48: 0.00823, 60: 0.0099 },
-    ijkLabel: "Biaya IJK Asuransi Kredit (Akumulasi PKS Askrida)",
+    ijkLabel: "Biaya IJK Asuransi Kredit (PKS Askrida)",
   },
 };
 
@@ -4126,12 +4126,17 @@ function computeAmanahMobil(mode, hargaOtr, uangPinjamanInput) {
   const notarisInfo = lookupAmanahMobilNotaris(up);
   const tloInfo = lookupAmanahMobilTloCategory(otr);
 
-  // Premi TLO per tahun (TSI menyusut 100%, 90%, 80%, 70%, 60%)
-  const tloY1 = otr * 1.0 * tloInfo.rate;
-  const tloY2 = otr * 0.9 * tloInfo.rate;
-  const tloY3 = otr * 0.8 * tloInfo.rate;
-  const tloY4 = otr * 0.7 * tloInfo.rate;
-  const tloY5 = otr * 0.6 * tloInfo.rate;
+  // Premi TLO per tahun (TSI menyusut 100%, 90%, 80%, 70%, 60%; Rate TLO dinamis sesuai kategori TSI per tahun)
+  const tsi1 = otr * 1.0;
+  const tsi2 = otr * 0.9;
+  const tsi3 = otr * 0.8;
+  const tsi4 = otr * 0.7;
+  const tsi5 = otr * 0.6;
+  const tloY1 = tsi1 * lookupAmanahMobilTloCategory(tsi1).rate;
+  const tloY2 = tsi2 * lookupAmanahMobilTloCategory(tsi2).rate;
+  const tloY3 = tsi3 * lookupAmanahMobilTloCategory(tsi3).rate;
+  const tloY4 = tsi4 * lookupAmanahMobilTloCategory(tsi4).rate;
+  const tloY5 = tsi5 * lookupAmanahMobilTloCategory(tsi5).rate;
   const tloAkumulasi = {
     12: tloY1,
     18: tloY1 + tloY2 * 0.5,
@@ -4141,20 +4146,13 @@ function computeAmanahMobil(mode, hargaOtr, uangPinjamanInput) {
     60: tloY1 + tloY2 + tloY3 + tloY4 + tloY5,
   };
 
-  // IJK Asuransi Kredit Akumulasi (12 = T1, 18 = standalone 18 bln, 24 = 12+24, 36 = 12+24+36, dst.)
+  // IJK Asuransi Kredit (UP x Rate Fix langsung per tenor)
   const r = cfg.ijkRates;
-  const ijk12 = up * r[12];
-  const ijk18 = up * r[18];
-  const ijk24 = ijk12 + up * r[24];
-  const ijk36 = ijk24 + up * r[36];
-  const ijk48 = ijk36 + up * r[48];
-  const ijk60 = ijk48 + up * r[60];
-  const ijkAkumulasi = { 12: ijk12, 18: ijk18, 24: ijk24, 36: ijk36, 48: ijk48, 60: ijk60 };
 
   const perTenor = AMANAH_MOBIL_TENORS.map((tenor) => {
     const admin = up > 0 ? cfg.biayaAdmin : 0;
     const notaris = notarisInfo.biaya;
-    const ijk = ijkAkumulasi[tenor] || 0;
+    const ijk = up * (r[tenor] || 0);
     const tlo = tloAkumulasi[tenor] || 0;
     const totalBiayaAwal = dpKendaraan + admin + notaris + ijk + tlo;
     const cicilanPokok = tenor ? up / tenor : 0;
@@ -4861,7 +4859,7 @@ function AmanahMobilCalculator({ prefill }) {
             2. Matriks Rincian Biaya Pencairan Awal &amp; Pembayaran Pertama per Tenor
           </div>
           <div style={{ fontFamily: "'Helvetica Neue', Arial, sans-serif", fontSize: 12, color: "#5F5E5A", marginTop: 2 }}>
-            Tenor 12 s.d. 60 Bulan • TLO Fleksibel ({result.tloInfo.kategori} {result.tloInfo.range}) • IJK Akumulasi {cfg.label}
+            Tenor 12 s.d. 60 Bulan • TLO Fleksibel per TSI Tahunan • IJK {mode === "internal" ? "PKS Askrida" : "Kafalah"} ({cfg.label})
           </div>
         </div>
         <div className="simulator-table-wrap" style={{ overflow: "auto" }}>

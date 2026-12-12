@@ -4241,11 +4241,7 @@ function AmanahMobilCalculator({ prefill }) {
     { key: "admin", label: "Biaya Administrasi (Mu'nah Akad)", get: (r) => r.admin },
     { key: "notaris", label: `Biaya Pengikatan Notaris (${result.notarisInfo.jenis})`, get: (r) => r.notaris },
     { key: "ijk", label: cfg.ijkLabel, get: (r) => r.ijk },
-    {
-      key: "tlo",
-      label: `Biaya Asuransi Kendaraan (TLO ${result.tloInfo.kategori !== "-" ? `${result.tloInfo.kategori} • ${(result.tloInfo.rate * 100).toFixed(2)}%` : "Sesuai Jadwal"})`,
-      get: (r) => r.tlo,
-    },
+    { key: "tlo", label: "Biaya Asuransi Kendaraan (TLO)", get: (r) => r.tlo },
     { key: "totalBiayaAwal", label: "TOTAL ESTIMASI BIAYA AKAD / AWAL (DP + BIAYA)", get: (r) => r.totalBiayaAwal, highlight: true },
   ];
 
@@ -4256,7 +4252,7 @@ function AmanahMobilCalculator({ prefill }) {
     { key: "potonganDiskon", label: "Potongan Diskon Mu'nah / Bulan (Rp)", get: (r) => r.potonganDiskon },
     { key: "munahBersih", label: "Mu'nah Pemeliharaan Bersih / Bulan (Setelah Diskon)", get: (r) => r.munahBersih },
     { key: "cicilanPokok", label: "Cicilan Pokok Pinjaman / Bulan (Rp)", get: (r) => r.cicilanPokok },
-    { key: "totalAngsuran", label: "TOTAL ANGSURAN / BULAN (ROUNDUP 1000)", get: (r) => r.totalAngsuran, highlight: true },
+    { key: "totalAngsuran", label: "TOTAL ANGSURAN / BULAN", get: (r) => r.totalAngsuran, highlight: true },
   ];
 
   const tanggalCetak = () => new Date().toLocaleDateString("id-ID", { day: "2-digit", month: "long", year: "numeric" });
@@ -4634,7 +4630,7 @@ function AmanahMobilCalculator({ prefill }) {
       <div className="simulator-data-card" style={{ background: "#fff", border: "1px solid #DCD4C0", borderRadius: 10, padding: 22, marginBottom: 20 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16, flexWrap: "wrap", gap: 8 }}>
           <div style={{ fontSize: 12, textTransform: "uppercase", letterSpacing: 1, color: "#B5872B", fontFamily: "'Helvetica Neue', Arial, sans-serif", fontWeight: 700 }}>
-            1. Parameter Input Simulasi Mobil ({cfg.label} — {cfg.seRef})
+            1. Parameter Input Simulasi Mobil
           </div>
           <button
             type="button"
@@ -4743,9 +4739,6 @@ function AmanahMobilCalculator({ prefill }) {
           <div style={{ fontSize: 12, textTransform: "uppercase", letterSpacing: 1, color: "#B5872B", fontFamily: "'Helvetica Neue', Arial, sans-serif", fontWeight: 700 }}>
             2. Matriks Rincian Biaya Pencairan Awal &amp; Pembayaran Pertama per Tenor
           </div>
-          <div style={{ fontFamily: "'Helvetica Neue', Arial, sans-serif", fontSize: 12, color: "#5F5E5A", marginTop: 2 }}>
-            Tenor 12 s.d. 60 Bulan • TLO Fleksibel per TSI Tahunan • IJK {mode === "internal" ? "PKS Askrida" : "Kafalah"} ({cfg.label})
-          </div>
         </div>
         <div className="simulator-table-wrap" style={{ overflow: "auto" }}>
           <table style={{ width: "100%", borderCollapse: "collapse", fontFamily: "'Helvetica Neue', Arial, sans-serif", fontSize: 13 }}>
@@ -4776,9 +4769,6 @@ function AmanahMobilCalculator({ prefill }) {
         <div style={{ marginBottom: 16 }}>
           <div style={{ fontSize: 12, textTransform: "uppercase", letterSpacing: 1, color: "#B5872B", fontFamily: "'Helvetica Neue', Arial, sans-serif", fontWeight: 700 }}>
             3. Matriks Rincian Angsuran Bulanan (Pokok &amp; Mu'nah Pemeliharaan)
-          </div>
-          <div style={{ fontFamily: "'Helvetica Neue', Arial, sans-serif", fontSize: 12, color: "#5F5E5A", marginTop: 2 }}>
-            {cfg.tarifMunahLabel} • Total angsuran dibulatkan ke kelipatan Rp 1.000 terdekat
           </div>
         </div>
         <div className="simulator-table-wrap" style={{ overflow: "auto" }}>

@@ -3397,14 +3397,19 @@ const simAngsuranRowStyle = {
   background: "#EEF6F0",
 };
 
-const SIMULASI_TABLE_ROWS = [
-  { key: "tlo", label: "TLO (Harga OTR)" },
-  { key: "ijk", label: "IJK (Uang Pinjaman)" },
-  { key: "administrasi", label: "Administrasi" },
-  { key: "notaris", label: "Notaris/Fidusia" },
-  { key: "totalDpAdmin", label: "Total DP dan Admin", total: true },
-  { key: "angsuran", label: "Angsuran / Bulan", highlight: true },
-];
+function getMotorSimulasiRows(mode) {
+  return [
+    { key: "tlo", label: "Biaya Asuransi Kendaraan (TLO)" },
+    {
+      key: "ijk",
+      label: mode === "internal" ? "Biaya IJK Asuransi Kredit (PKS Askrida)" : "Biaya IJK Asuransi Kredit (Kafalah)",
+    },
+    { key: "administrasi", label: "Administrasi" },
+    { key: "notaris", label: "Notaris/Fidusia" },
+    { key: "totalDpAdmin", label: "Total DP dan Admin", total: true },
+    { key: "angsuran", label: "Angsuran / Bulan", highlight: true },
+  ];
+}
 
 function computeSimulasi(mode, hargaOtr, uangPinjamanInput) {
   const otr = Number(hargaOtr) || 0;
@@ -3534,6 +3539,7 @@ function AmanahCalculator({ prefill }) {
   const otrNum = Number(hargaOtr) || 0;
   const suggestedUP = suggestedInternalUP(otrNum);
   const result = useMemo(() => computeSimulasi(mode, otrNum, uangPinjamanInput), [mode, otrNum, uangPinjamanInput]);
+  const motorTableRows = useMemo(() => getMotorSimulasiRows(mode), [mode]);
 
   const setMode = (m) => {
     setModeRaw(m);
@@ -3703,11 +3709,11 @@ function AmanahCalculator({ prefill }) {
     ]);
 
     const tenorCount = result.perTenor.length;
-    const labelW = 240;
+    const labelW = 280;
     const colW = 115;
     const padding = 28;
     const rowH = 28;
-    const width = Math.max(labelW + colW * tenorCount, 680);
+    const width = Math.max(labelW + colW * tenorCount, 720);
     const canvasWidth = width + padding * 2;
 
     const paramPairs = [
@@ -3725,7 +3731,7 @@ function AmanahCalculator({ prefill }) {
     const paramRowCount = Math.ceil(paramPairs.length / 2);
     const paramBoxH = paramRowCount * 22 + 16;
 
-    const canvasHeight = 70 + 26 + paramBoxH + 30 + 28 + SIMULASI_TABLE_ROWS.length * rowH + 56;
+    const canvasHeight = 70 + 26 + paramBoxH + 30 + 28 + motorTableRows.length * rowH + 56;
     const canvas = document.createElement("canvas");
     const scale = 2.5;
     canvas.width = canvasWidth * scale;
@@ -3814,7 +3820,7 @@ function AmanahCalculator({ prefill }) {
     });
     y += 28;
 
-    SIMULASI_TABLE_ROWS.forEach((row) => {
+    motorTableRows.forEach((row) => {
       if (row.highlight) {
         ctx.fillStyle = "#EEF6F0";
         ctx.fillRect(padding, y, width, rowH);
@@ -3841,7 +3847,7 @@ function AmanahCalculator({ prefill }) {
     });
 
     ctx.strokeStyle = "#DCD4C0";
-    ctx.strokeRect(padding, tableStartY, width, 28 + SIMULASI_TABLE_ROWS.length * rowH);
+    ctx.strokeRect(padding, tableStartY, width, 28 + motorTableRows.length * rowH);
 
     ctx.textAlign = "left";
     ctx.fillStyle = "#6F837D";
@@ -3928,7 +3934,7 @@ function AmanahCalculator({ prefill }) {
               </tr>
             </thead>
             <tbody>
-              {SIMULASI_TABLE_ROWS.map((row) => (
+              {motorTableRows.map((row) => (
                 <tr key={row.key} style={row.total ? simTotalRowStyle : row.highlight ? simAngsuranRowStyle : { borderBottom: "1px solid #DCD4C0" }}>
                   <td style={{ padding: "10px 10px", textAlign: "left", fontWeight: row.total || row.highlight ? 700 : 400 }}>{row.label}</td>
                   {result.perTenor.map((r) => <td key={r.tenor} style={{ padding: "10px 10px", textAlign: "right" }}>{formatRupiah(r[row.key])}</td>)}

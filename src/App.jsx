@@ -3945,13 +3945,13 @@ function AmanahCalculator({ prefill }) {
             onClick={handleDownloadPdf}
             style={{ fontFamily: "'Helvetica Neue', Arial, sans-serif", fontSize: 13.5, fontWeight: 600, padding: "10px 18px", borderRadius: 6, border: "1px solid #1F4D43", background: "#1F4D43", color: "#fff", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6 }}
           >
-            <Printer size={16} /> Cetak Ringkasan untuk Nasabah
+            <Printer size={16} /> Cetak Simulasi
           </button>
           <button
             onClick={handleDownloadPng}
             style={{ fontFamily: "'Helvetica Neue', Arial, sans-serif", fontSize: 13.5, fontWeight: 600, padding: "10px 18px", borderRadius: 6, border: "1px solid #DCD4C0", background: "#fff", color: "#16302C", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6 }}
           >
-            <Download size={16} /> Ekspor Gambar (PNG)
+            <Download size={16} /> Download Simulasi
           </button>
           <button
             onClick={handleDownloadInternalPdf}
@@ -4259,19 +4259,6 @@ function AmanahMobilCalculator({ prefill }) {
     { key: "totalAngsuran", label: "TOTAL ANGSURAN / BULAN (ROUNDUP 1000)", get: (r) => r.totalAngsuran, highlight: true },
   ];
 
-  const slipRows = [
-    { label: "Uang Muka / DP Kendaraan", get: (r) => r.dpKendaraan },
-    { label: "Biaya Administrasi (Mu'nah Akad)", get: (r) => r.admin },
-    { label: `Biaya Notaris (${result.notarisInfo.jenis})`, get: (r) => r.notaris },
-    { label: "IJK Asuransi Kredit (Kafalah)", get: (r) => r.ijk },
-    { label: "Asuransi Kendaraan (TLO Fleksibel)", get: (r) => r.tlo },
-    { label: "ESTIMASI TOTAL BAYAR PERTAMA (DP + BIAYA)", get: (r) => r.totalBiayaAwal, strong: true },
-    { label: "Pokok Pembiayaan (Marhun Bih)", get: (r) => r.up },
-    { label: "Cicilan Pokok / Bulan", get: (r) => r.cicilanPokok },
-    { label: "Mu'nah Pemeliharaan Bersih / Bulan", get: (r) => r.munahBersih },
-    { label: "TOTAL ANGSURAN PER BULAN", get: (r) => r.totalAngsuran, strong: true },
-  ];
-
   const tanggalCetak = () => new Date().toLocaleDateString("id-ID", { day: "2-digit", month: "long", year: "numeric" });
 
   const handleDownloadPng = async () => {
@@ -4280,16 +4267,12 @@ function AmanahMobilCalculator({ prefill }) {
       loadImage(PEGADAIAN_LOGO),
     ]);
 
-    const tenorCount = result.perTenor.length;
-    const labelW = 270;
-    const colW = 102;
+    const width = 520;
     const padding = 24;
     const rowH = 26;
-    const width = Math.max(labelW + colW * tenorCount, 760);
+    const headerH = nama ? 144 : 126;
+    const canvasHeight = headerH + 28 + result.perTenor.length * rowH + 52;
     const canvasWidth = width + padding * 2;
-    const dividerY = 66;
-    const headerH = dividerY + 106;
-    const canvasHeight = headerH + 28 + slipRows.length * rowH + 48;
 
     const canvas = document.createElement("canvas");
     const scale = 2;
@@ -4319,77 +4302,58 @@ function AmanahMobilCalculator({ prefill }) {
     const centerX = padding + width / 2;
     ctx.fillStyle = "#0A5C36";
     ctx.font = "bold 15px Arial, sans-serif";
-    ctx.fillText("PEGADAIAN SYARIAH DAAN MOGOT", centerX, 26);
+    ctx.fillText("PEGADAIAN SYARIAH DAAN MOGOT", centerX, 28);
     ctx.fillStyle = "#5F5E5A";
     ctx.font = "11.5px Arial, sans-serif";
-    ctx.fillText(`Ringkasan Simulasi Pembiayaan ${cfg.titleShort}`, centerX, 42);
-    ctx.fillStyle = "#888780";
-    ctx.font = "10px Arial, sans-serif";
-    ctx.fillText(cfg.subtitle, centerX, 56);
+    ctx.fillText("Ringkasan Simulasi Pembiayaan Amanah Mobil", centerX, 44);
 
     ctx.strokeStyle = "#0A5C36";
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.moveTo(padding, dividerY);
-    ctx.lineTo(padding + width, dividerY);
+    ctx.moveTo(padding, 56);
+    ctx.lineTo(padding + width, 56);
     ctx.stroke();
 
     ctx.textAlign = "left";
     ctx.fillStyle = "#2C2C2A";
     ctx.font = "11.5px Arial, sans-serif";
-    const iy = dividerY + 18;
-    ctx.fillText(`Nama Calon Rahin (${mode === "internal" ? "Karyawan PKWTT" : "Nasabah"}): ${nama || "-"}`, padding, iy);
-    ctx.fillText(`Merek / Tipe Mobil: ${merekMobil || "-"} (${kondisi})`, padding, iy + 18);
-    ctx.fillText(`Harga OTR: ${formatRupiah(otrNum)}   •   DP: ${formatRupiah(result.dpKendaraan)}   •   Pokok Pembiayaan: ${formatRupiah(upNum)}`, padding, iy + 36);
-    ctx.fillText(`Diskon Mu'nah (${cfg.seRef}): ${(result.diskonMunah * 100).toFixed(2)}%   •   Tanggal Cetak: ${tanggalCetak()}`, padding, iy + 54);
-    ctx.fillText(`Kategori TLO: ${result.tloInfo.kategori} (${(result.tloInfo.rate * 100).toFixed(2)}%)   •   Notaris: ${result.notarisInfo.jenis} (${formatRupiah(result.notarisInfo.biaya)})`, padding, iy + 72);
+    let iy = 76;
+    if (nama) {
+      ctx.fillText(`Nama Nasabah: ${nama}`, padding, iy);
+      iy += 18;
+    }
+    ctx.fillText(`Nama Mobil: ${merekMobil || "-"}${kondisi ? ` (${kondisi})` : ""}`, padding, iy);
+    ctx.fillText(`Harga OTR: ${formatRupiah(otrNum)}   •   Uang Pinjaman: ${formatRupiah(upNum)}`, padding, iy + 18);
+    ctx.fillText(`Tanggal Simulasi Cetak: ${new Date().toLocaleString("id-ID", { dateStyle: "long", timeStyle: "short" })}`, padding, iy + 36);
 
     let y = headerH;
     ctx.fillStyle = "#F8F9FA";
     ctx.fillRect(padding, y, width, 28);
     ctx.fillStyle = "#3d3d3a";
     ctx.font = "bold 11px Arial, sans-serif";
-    ctx.textAlign = "left";
-    ctx.fillText("Komponen Simulasi / Tenor", padding + 8, y + 18);
-    ctx.textAlign = "right";
-    result.perTenor.forEach((r, i) => {
-      ctx.fillText(`${r.tenor} Bulan`, padding + labelW + colW * (i + 1) - 8, y + 18);
-    });
+    const cols = ["Tenor", "Total DP & Admin", "Angsuran/Bulan"];
+    const colW = width / 3;
+    cols.forEach((c, i) => ctx.fillText(c, padding + i * colW + 8, y + 18));
     y += 28;
 
-    slipRows.forEach((row) => {
-      if (row.strong) {
-        ctx.fillStyle = "#EEF6F0";
-        ctx.fillRect(padding, y, width, rowH);
-      }
-      ctx.strokeStyle = "#E5E3DA";
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(padding, y + rowH);
-      ctx.lineTo(padding + width, y + rowH);
-      ctx.stroke();
-
-      ctx.fillStyle = row.strong ? "#0A5C36" : "#2C2C2A";
-      ctx.font = `${row.strong ? "bold " : ""}10.5px Arial, sans-serif`;
-      ctx.textAlign = "left";
-      ctx.fillText(row.label, padding + 8, y + 17);
-      ctx.textAlign = "right";
-      result.perTenor.forEach((r, i) => {
-        ctx.fillText(formatRupiah(row.get(r)), padding + labelW + colW * (i + 1) - 8, y + 17);
-      });
+    ctx.font = "11px Arial, sans-serif";
+    result.perTenor.forEach((r, i) => {
+      if (i % 2 === 1) { ctx.fillStyle = "#FAFAF8"; ctx.fillRect(padding, y, width, rowH); }
+      ctx.fillStyle = "#2C2C2A";
+      ctx.fillText(`${r.tenor} bulan`, padding + 8, y + 17);
+      ctx.fillText(formatRupiah(r.totalBiayaAwal), padding + colW + 8, y + 17);
+      ctx.fillStyle = "#0A5C36";
+      ctx.font = "bold 11px Arial, sans-serif";
+      ctx.fillText(formatRupiah(r.totalAngsuran), padding + colW * 2 + 8, y + 17);
+      ctx.font = "11px Arial, sans-serif";
       y += rowH;
     });
 
     ctx.strokeStyle = "#E5E3DA";
-    ctx.strokeRect(padding, headerH, width, 28 + slipRows.length * rowH);
-    ctx.textAlign = "left";
+    ctx.strokeRect(padding, headerH, width, 28 + result.perTenor.length * rowH);
     ctx.fillStyle = "#888780";
     ctx.font = "9.5px Arial, sans-serif";
-    ctx.fillText(
-      `Catatan: Simulasi mengacu ${cfg.seRef}. Total angsuran dibulatkan ke kelipatan Rp 1.000. Bersifat estimasi mengikuti approval resmi Pegadaian Syariah.`,
-      padding,
-      y + 20
-    );
+    ctx.fillText("Catatan: simulasi bersifat sementara, dapat berubah mengikuti ketentuan tarif/approval yang berlaku di Pegadaian Syariah.", padding, y + 20);
 
     const slug = (nama || merekMobil || "mobil").replace(/\s+/g, "-").toLowerCase();
     const link = document.createElement("a");
@@ -4399,88 +4363,47 @@ function AmanahMobilCalculator({ prefill }) {
   };
 
   const handleDownloadPdf = () => {
-    const headCells = result.perTenor.map((r) => `<th>${r.tenor} Bulan</th>`).join("");
-    const bodyRows = slipRows
-      .map((row) => {
-        const cells = result.perTenor.map((r) => `<td>${formatRupiah(row.get(r))}</td>`).join("");
-        return `<tr class="${row.strong ? "strong" : ""}"><td>${escapeHtml(row.label)}</td>${cells}</tr>`;
-      })
-      .join("");
-
-    const catatanHtml =
-      mode === "internal"
-        ? `<div class="note">
-            <strong>CATATAN &amp; KETENTUAN AMANAH INTERNAL (SE NO. 7 TAHUN 2026):</strong><br />
-            1. Khusus Karyawan Tetap (PKWTT) PT Pegadaian dengan DP minimal 5% (LTV maks. 95%, plafon Rp3 Jt s.d. Rp1 M).<br />
-            2. Tarif Mu'nah Pemeliharaan mobil 0,375%/bulan dari nilai taksiran; Biaya Mu'nah Akad flat Rp100.000,-; Ta'widh Rp0,-.<br />
-            3. Diskon Mu'nah Pemeliharaan diberikan otomatis sesuai Tabel II.7 SE No. 7 Tahun 2026.<br />
-            4. Total angsuran per bulan dibulatkan naik ke kelipatan Rp1.000,- terdekat.
-          </div>`
-        : `<div class="note">
-            <strong>CATATAN &amp; KETENTUAN AMANAH REGULER (SE NO. 6 TAHUN 2026):</strong><br />
-            1. Akad Rahn Tasjily (BPKB disimpan di Pegadaian, fisik kendaraan digunakan nasabah) dengan DP minimal 20% dari harga OTR.<br />
-            2. Tarif Mu'nah Pemeliharaan mobil 0,90%/bulan dari nilai taksiran; Biaya Administrasi (Mu'nah Akad) flat Rp200.000,-.<br />
-            3. Diskon Mu'nah Pemeliharaan otomatis sesuai Tabel II.7 SE No. 6 Tahun 2026; TLO &amp; IJK mengikuti ketentuan tarif yang berlaku.<br />
-            4. Total angsuran per bulan dibulatkan naik ke kelipatan Rp1.000,- terdekat.
-          </div>`;
+    const rowsHtml = result.perTenor.map((r) => `
+      <tr>
+        <td style="padding:8px 10px;border-bottom:1px solid #F1EFE8;">${r.tenor} bulan</td>
+        <td style="padding:8px 10px;border-bottom:1px solid #F1EFE8;">${formatRupiah(r.totalBiayaAwal)}</td>
+        <td style="padding:8px 10px;border-bottom:1px solid #F1EFE8;font-weight:700;color:#0A5C36;">${formatRupiah(r.totalAngsuran)}</td>
+      </tr>`).join("");
 
     const html = `<!doctype html>
-<html lang="id"><head><meta charset="utf-8" />
-<title>Slip Simulasi ${escapeHtml(cfg.titleShort)} - Pegadaian Syariah Daan Mogot</title>
+<html lang="id"><head><meta charset="utf-8" /><title>Simulasi Amanah Mobil - Pegadaian Syariah Daan Mogot</title>
 <style>
-  @page { margin: 14mm 12mm; }
-  body { font-family: Arial, Helvetica, sans-serif; color: #2C2C2A; margin: 0; padding: 18px; }
-  h1 { color: #0A5C36; font-size: 17px; margin: 0; font-weight: 700; letter-spacing: 0.3px; }
-  .sub { color: #5F5E5A; font-size: 11.5px; margin-bottom: 3px; }
-  .ketentuan { color: #888780; font-size: 10px; margin-top: 2px; }
-  h2 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.7px; color: #B5872B; margin: 14px 0 6px; font-weight: 700; }
-  table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 11.5px; }
-  th { text-align: right; padding: 7px 8px; background: #F8F9FA; color: #5F5E5A; border-bottom: 1.5px solid #123530; font-size: 10.5px; }
-  th:first-child, td:first-child { text-align: left; }
-  td { text-align: right; padding: 6px 8px; border-bottom: 1px solid #F1EFE8; }
-  tr.strong td { font-weight: 700; color: #0A5C36; background: #EEF6F0; }
-  .note { font-size: 10.5px; color: #5F5E5A; margin-top: 14px; padding-top: 8px; border-top: 1px dashed #DCD4C0; line-height: 1.45; }
+  @page { margin: 20mm 16mm; }
+  body { font-family: Arial, Helvetica, sans-serif; color: #2C2C2A; margin: 0; padding: 24px; }
+  h1 { color: #0A5C36; font-size: 18px; margin: 0; }
+  .sub { color: #5F5E5A; font-size: 12px; margin-bottom: 4px; }
+  table { width: 100%; border-collapse: collapse; margin-top: 16px; font-size: 13px; }
+  th { text-align: left; padding: 8px 10px; background: #F8F9FA; color: #5F5E5A; border-bottom: 1px solid #E5E3DA; }
+  .note { margin-top: 16px; font-size: 11px; color: #888780; }
 </style></head>
 <body>
-  <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #0A5C36; padding-bottom: 10px; margin-bottom: 12px;">
-    <div style="width: 110px; display: flex; justify-content: flex-start; align-items: center;">
-      <img src="${DANANTARA_LOGO}" alt="Logo Danantara Indonesia" style="height: 28px; width: auto; object-fit: contain;" />
+  <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #0A5C36; padding-bottom: 12px; margin-bottom: 14px;">
+    <div style="width: 120px; display: flex; justify-content: flex-start; align-items: center;">
+      <img src="${DANANTARA_LOGO}" alt="Logo Danantara Indonesia" style="height: 30px; width: auto; object-fit: contain;" />
     </div>
     <div style="flex: 1; text-align: center; padding: 0 10px;">
-      <h1>PEGADAIAN SYARIAH DAAN MOGOT</h1>
-      <div class="sub" style="margin-top: 2px; font-weight: 600;">SLIP SIMULASI PEMBIAYAAN KENDARAAN (MOBIL) — ${escapeHtml(cfg.titleShort.toUpperCase())}</div>
-      <div class="ketentuan">${escapeHtml(cfg.subtitle)}</div>
+      <h1 style="color: #0A5C36; font-size: 18px; margin: 0; font-weight: 700; letter-spacing: 0.3px;">PEGADAIAN SYARIAH DAAN MOGOT</h1>
+      <div class="sub" style="margin-top: 3px; font-weight: 500;">Ringkasan Simulasi Pembiayaan Amanah Mobil</div>
     </div>
-    <div style="width: 110px; display: flex; justify-content: flex-end; align-items: center;">
-      <img src="${PEGADAIAN_LOGO}" alt="Logo Pegadaian Syariah" style="height: 36px; width: auto; object-fit: contain;" />
+    <div style="width: 120px; display: flex; justify-content: flex-end; align-items: center;">
+      <img src="${PEGADAIAN_LOGO}" alt="Logo Pegadaian Syariah" style="height: 38px; width: auto; object-fit: contain;" />
     </div>
   </div>
-
-  <h2>I. Informasi Nasabah &amp; Kendaraan</h2>
-  <div class="sub">Nama Calon Rahin (${mode === "internal" ? "Karyawan PKWTT" : "Nasabah"}): <strong>${escapeHtml(nama || "-")}</strong></div>
-  <div class="sub">Merek / Tipe Kendaraan: <strong>${escapeHtml(merekMobil || "-")}</strong> (${escapeHtml(kondisi)})</div>
-  <div class="sub">Harga Kendaraan (OTR Dealer): <strong>${formatRupiah(otrNum)}</strong></div>
-  <div class="sub">Uang Muka / DP Disetor: <strong>${formatRupiah(result.dpKendaraan)}</strong> (${(result.dpPct * 100).toFixed(2)}%)</div>
-  <div class="sub">Pokok Pembiayaan (Marhun Bih): <strong>${formatRupiah(upNum)}</strong></div>
-  <div class="sub">Diskon Mu'nah Pemeliharaan (${escapeHtml(cfg.seRef)}): <strong>${(result.diskonMunah * 100).toFixed(2)}%</strong></div>
-  <div class="sub">Tanggal Simulasi Diterbitkan: ${tanggalCetak()}</div>
-
-  <h2>II. Ringkasan Estimasi Biaya Akad Awal &amp; Angsuran Bulanan per Tenor</h2>
+  ${nama ? `<div class="sub">Nama Nasabah: ${escapeHtml(nama)}</div>` : ""}
+  <div class="sub">Nama Mobil: ${escapeHtml(merekMobil || "-")}${kondisi ? ` (${escapeHtml(kondisi)})` : ""}</div>
+  <div class="sub">Harga Mobil / OTR: ${formatRupiah(otrNum)}</div>
+  <div class="sub">Uang Pinjaman: ${formatRupiah(upNum)}</div>
+  <div class="sub">Tanggal Simulasi Cetak: ${new Date().toLocaleString("id-ID", { dateStyle: "long", timeStyle: "short" })}</div>
   <table>
-    <thead><tr><th>Komponen Simulasi / Tenor</th>${headCells}</tr></thead>
-    <tbody>${bodyRows}</tbody>
+    <tr><th>Tenor</th><th>Total DP &amp; Admin</th><th>Angsuran / Bulan</th></tr>
+    ${rowsHtml}
   </table>
-  ${catatanHtml}
-  <div style="margin-top: 28px; display: flex; justify-content: space-between; font-size: 11px;">
-    <div style="text-align: center; width: 200px;">
-      <div>Calon Rahin (Nasabah),</div>
-      <div style="margin-top: 48px;">( _______________________ )</div>
-    </div>
-    <div style="text-align: center; width: 200px;">
-      <div>Sales / Account Officer,</div>
-      <div style="margin-top: 48px;">( _______________________ )</div>
-    </div>
-  </div>
+  <div class="note">Catatan: rincian ini bersifat simulasi dan dapat berubah mengikuti ketentuan tarif/approval yang berlaku di Pegadaian Syariah.</div>
 </body></html>`;
 
     const win = window.open("", "_blank");
@@ -4923,13 +4846,13 @@ function AmanahMobilCalculator({ prefill }) {
             onClick={handleDownloadPdf}
             style={{ fontFamily: "'Helvetica Neue', Arial, sans-serif", fontSize: 13.5, fontWeight: 600, padding: "10px 18px", borderRadius: 6, border: "1px solid #1F4D43", background: "#1F4D43", color: "#fff", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6 }}
           >
-            <Printer size={16} /> Cetak Ringkasan untuk Nasabah
+            <Printer size={16} /> Cetak Simulasi
           </button>
           <button
             onClick={handleDownloadPng}
             style={{ fontFamily: "'Helvetica Neue', Arial, sans-serif", fontSize: 13.5, fontWeight: 600, padding: "10px 18px", borderRadius: 6, border: "1px solid #DCD4C0", background: "#fff", color: "#16302C", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6 }}
           >
-            <Download size={16} /> Ekspor Gambar (PNG)
+            <Download size={16} /> Download Simulasi
           </button>
           <button
             onClick={handleDownloadInternalPdf}
@@ -5983,13 +5906,13 @@ function AgunanCalculator({ productKey, prefill }) {
             onClick={handleDownloadPdf}
             style={{ fontFamily: "'Helvetica Neue', Arial, sans-serif", fontSize: 13.5, fontWeight: 600, padding: "10px 18px", borderRadius: 6, border: "1px solid #1F4D43", background: "#1F4D43", color: "#fff", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6 }}
           >
-            <Printer size={16} /> Cetak Ringkasan untuk Nasabah
+            <Printer size={16} /> Cetak Simulasi
           </button>
           <button
             onClick={handleDownloadPng}
             style={{ fontFamily: "'Helvetica Neue', Arial, sans-serif", fontSize: 13.5, fontWeight: 600, padding: "10px 18px", borderRadius: 6, border: "1px solid #DCD4C0", background: "#fff", color: "#16302C", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6 }}
           >
-            <Download size={16} /> Ekspor Gambar (PNG)
+            <Download size={16} /> Download Simulasi
           </button>
           <button
             onClick={handleDownloadInternalPdf}

@@ -4735,44 +4735,6 @@ function AmanahMobilCalculator({ prefill }) {
             )}
           </div>
         </div>
-
-        {/* 6 Metric Cards */}
-        <div className="simulator-metrics" style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 12, marginTop: 20 }}>
-          <div style={simMetricCardStyle}>
-            <div style={simMetricKStyle}>Nominal Uang Muka / DP</div>
-            <div style={simMetricVStyle}>{formatRupiah(result.dpKendaraan)}</div>
-            <div style={{ fontSize: 11, color: "#6F837D", marginTop: 2 }}>
-              {(result.dpPct * 100).toFixed(2)}% dari Harga OTR (Min. {(cfg.dpMinRate * 100).toFixed(0)}%)
-            </div>
-          </div>
-          <div style={simMetricCardStyle}>
-            <div style={simMetricKStyle}>Rasio UP / Taksiran (LTV)</div>
-            <div style={simMetricVStyle}>{(result.rasio * 100).toFixed(2)}%</div>
-            <div style={{ fontSize: 11, color: "#6F837D", marginTop: 2 }}>Dasar diskon mu'nah {cfg.seRef}</div>
-          </div>
-          <div style={simMetricCardStyle}>
-            <div style={simMetricKStyle}>Biaya Mu'nah Akad (Admin)</div>
-            <div style={simMetricVStyle}>{formatRupiah(cfg.biayaAdmin)}</div>
-            <div style={{ fontSize: 11, color: "#6F837D", marginTop: 2 }}>Flat per akad ({cfg.seRef})</div>
-          </div>
-          <div style={simMetricCardStyle}>
-            <div style={simMetricKStyle}>Diskon Mu'nah Pemeliharaan</div>
-            <div style={simMetricVStyle}>{(result.diskonMunah * 100).toFixed(2)}%</div>
-            <div style={{ fontSize: 11, color: "#6F837D", marginTop: 2 }}>Otomatis Tabel II.7 {cfg.seRef}</div>
-          </div>
-          <div style={simMetricCardStyle}>
-            <div style={simMetricKStyle}>Tarif Mu'nah Efektif / Bln</div>
-            <div style={simMetricVStyle}>{(result.tarifEfektif * 100).toFixed(4)}%</div>
-            <div style={{ fontSize: 11, color: "#6F837D", marginTop: 2 }}>Standar {(cfg.tarifMunah * 100).toFixed(mode === "internal" ? 3 : 2)}% x Taksiran</div>
-          </div>
-          <div style={simMetricCardStyle}>
-            <div style={simMetricKStyle}>Notaris ({result.notarisInfo.jenis}) &amp; TLO</div>
-            <div style={simMetricVStyle}>{formatRupiah(result.notarisInfo.biaya)}</div>
-            <div style={{ fontSize: 11, color: "#6F837D", marginTop: 2 }}>
-              TLO {result.tloInfo.kategori} ({(result.tloInfo.rate * 100).toFixed(2)}%/thn)
-            </div>
-          </div>
-        </div>
       </div>
 
       {/* 2. Matriks Rincian Biaya Pencairan Awal & Pembayaran Pertama */}
